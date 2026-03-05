@@ -1,0 +1,26 @@
+package com.beniamin.finvista.insight;
+
+import com.beniamin.finvista.insight.dto.InsightItemResponse;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/insights")
+@RequiredArgsConstructor
+public class InsightController {
+	private final InsightService insightService;
+
+	@GetMapping
+	public ResponseEntity<List<InsightItemResponse>> insights(
+		Authentication authentication,
+		@RequestParam(required = false) Integer days
+	) {
+		return ResponseEntity.ok(insightService.generateInsights(authentication, days));
+	}
+}

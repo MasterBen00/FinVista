@@ -28,13 +28,13 @@ public class JwtService {
 	public TokenPayload generateAccessToken(UUID userId, String email) {
 		Instant expiresAt = Instant.now().plus(securityProperties.jwt().accessTokenMinutes(), ChronoUnit.MINUTES);
 		String token = buildToken(userId, email, "access", expiresAt);
-		return new TokenPayload(token, expiresAt);
+		return new TokenPayload(token, expiresAt, null);
 	}
 
-	public TokenPayload generateRefreshToken(UUID userId, String email) {
+	public TokenPayload generateRefreshToken(UUID userId, String email, UUID tokenId) {
 		Instant expiresAt = Instant.now().plus(securityProperties.jwt().refreshTokenDays(), ChronoUnit.DAYS);
-		String token = buildToken(userId, email, "refresh", expiresAt);
-		return new TokenPayload(token, expiresAt);
+		String token = buildToken(userId, email, "refresh", expiresAt, tokenId);
+		return new TokenPayload(token, expiresAt, tokenId);
 	}
 
 	public Claims parse(String token) {
@@ -61,12 +61,22 @@ public class JwtService {
 		return claims.getSubject();
 	}
 
+	public UUID tokenId(Claims claims) {
+		String id = claims.getId();
+		return id == null ? null : UUID.fromString(id);
+	}
+
 	private String buildToken(UUID userId, String email, String type, Instant expiresAt) {
+		return buildToken(userId, email, type, expiresAt, null);
+	}
+
+	private String buildToken(UUID userId, String email, String type, Instant expiresAt, UUID tokenId) {
 		return Jwts.builder()
 			.issuer(securityProperties.jwt().issuer())
 			.subject(email)
 			.claim(CLAIM_UID, userId.toString())
 			.claim(CLAIM_TYPE, type)
+			.id(tokenId == null ? null : tokenId.toString())
 			.issuedAt(Date.from(Instant.now()))
 			.expiration(Date.from(expiresAt))
 			.signWith(secretKey)
@@ -83,6 +93,6 @@ public class JwtService {
 		return secret + "0".repeat(32 - secret.length());
 	}
 
-	public record TokenPayload(String token, Instant expiresAt) {
+	public record TokenPayload(String token, Instant expiresAt, UUID tokenId) {
 	}
 }

@@ -48,7 +48,8 @@ public class AuthController {
 	}
 
 	@PostMapping("/logout")
-	public ResponseEntity<Void> logout() {
+	public ResponseEntity<Void> logout(HttpServletRequest request) {
+		authService.revokeRefreshToken(getRefreshTokenFromCookie(request));
 		HttpHeaders headers = new HttpHeaders();
 		cookieService.clearCookies(headers);
 		return ResponseEntity.noContent().headers(headers).build();

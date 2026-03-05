@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Category } from '~/types/category'
 import type { DashboardSummary } from '~/types/dashboard'
+import type { InsightItem } from '~/types/insight'
 import type { Transaction, TransactionPayload, TransactionType } from '~/types/transaction'
 import { useAuthStore } from '~/stores/auth'
 
@@ -11,11 +12,15 @@ const toast = useToast()
 const { getSummary } = useDashboardApi()
 const { listCategories } = useCategoryApi()
 const { createTransaction } = useTransactionApi()
+const { getInsights } = useInsightApi()
 
 const loading = ref(true)
 const submitting = ref(false)
+const insightsLoading = ref(false)
+const insightsRequested = ref(false)
 const summary = ref<DashboardSummary | null>(null)
 const categories = ref<Category[]>([])
+const insights = ref<InsightItem[]>([])
 const quickAddOpen = ref(false)
 
 const form = reactive({
@@ -154,6 +159,23 @@ const loadDashboard = async () => {
   }
 }
 
+const loadInsights = async () => {
+  insightsRequested.value = true
+  insightsLoading.value = true
+  try {
+    insights.value = await getInsights(60)
+  } catch (error: any) {
+    insights.value = []
+    toast.add({
+      title: 'Failed to load AI insights',
+      description: error?.message || 'Configure provider and try again',
+      color: 'warning'
+    })
+  } finally {
+    insightsLoading.value = false
+  }
+}
+
 const submitQuickAdd = async () => {
   if (!form.category.trim() || !form.amount || Number(form.amount) <= 0 || !form.transactionDate) {
     toast.add({ title: 'Invalid transaction', description: 'Category, amount, and date are required.', color: 'error' })
@@ -259,6 +281,40 @@ await loadDashboard()
         </div>
       </UCard>
     </div>
+
+    <UCard>
+      <template #header>
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-semibold">AI Insights</h2>
+          <UButton size="sm" color="neutral" variant="soft" :loading="insightsLoading" @click="loadInsights">
+            {{ insightsRequested ? 'Refresh Insights' : 'Load Insights' }}
+          </UButton>
+        </div>
+      </template>
+
+      <div v-if="insightsLoading" class="grid gap-3 md:grid-cols-2">
+        <USkeleton class="h-28 w-full" />
+        <USkeleton class="h-28 w-full" />
+      </div>
+
+      <div v-else-if="!insightsRequested" class="text-sm text-muted">
+        AI insights are off by default to reduce cost. Click "Load Insights" when you need them.
+      </div>
+
+      <div v-else-if="!insights.length" class="text-sm text-muted">
+        Insights unavailable right now. Configure AI provider or refresh later.
+      </div>
+
+      <div v-else class="grid gap-3 md:grid-cols-2">
+        <UCard v-for="item in insights" :key="`${item.title}-${item.emoji}`">
+          <div class="space-y-2">
+            <p class="text-base font-semibold">{{ item.emoji }} {{ item.title }}</p>
+            <p class="text-sm">{{ item.textEn }}</p>
+            <p class="text-sm text-muted">{{ item.textBn }}</p>
+          </div>
+        </UCard>
+      </div>
+    </UCard>
 
     <UCard>
       <template #header>

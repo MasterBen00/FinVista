@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import type { Transaction, TransactionPayload, TransactionType } from '~/types/transaction'
+import type { Category } from '~/types/category'
 
 definePageMeta({ middleware: ['auth'] })
 
 const toast = useToast()
 const { listTransactions, createTransaction, updateTransaction, deleteTransaction } = useTransactionApi()
+const { listCategories } = useCategoryApi()
 
 const loading = ref(false)
 const submitting = ref(false)
 const editingId = ref<string | null>(null)
 const ALL_TYPES = 'ALL' as const
+const ALL_CATEGORIES = 'ALL' as const
 
 const filters = reactive({
   search: '',
   type: ALL_TYPES as typeof ALL_TYPES | TransactionType,
-  category: '',
+  category: ALL_CATEGORIES,
   dateFrom: '',
   dateTo: '',
   month: null as number | null,
@@ -24,6 +27,7 @@ const filters = reactive({
 })
 
 const transactions = ref<Transaction[]>([])
+const categories = ref<Category[]>([])
 const totalElements = ref(0)
 const totalPages = ref(0)
 
@@ -42,6 +46,27 @@ const typeItems = [
   { label: 'Income', value: 'INCOME' },
   { label: 'Transfer', value: 'TRANSFER' }
 ] as const
+
+const filterCategoryItems = computed(() => {
+  const set = new Set(categories.value.map((item) => item.name))
+  return [{ label: 'All categories', value: ALL_CATEGORIES }, ...Array.from(set).map((name) => ({ label: name, value: name }))]
+})
+
+const formCategoryItems = computed(() =>
+  categories.value
+    .filter((item) => item.type === form.type)
+    .map((item) => ({ label: item.name, value: item.name }))
+)
+
+watch(
+  () => form.type,
+  () => {
+    const valid = formCategoryItems.value.some((item) => item.value === form.category)
+    if (!valid) {
+      form.category = ''
+    }
+  }
+)
 
 const resetForm = () => {
   editingId.value = null
@@ -71,7 +96,7 @@ const buildQuery = () => {
   }
   if (filters.search.trim()) query.search = filters.search.trim()
   if (filters.type !== ALL_TYPES) query.type = filters.type
-  if (filters.category.trim()) query.category = filters.category.trim()
+  if (filters.category !== ALL_CATEGORIES) query.category = filters.category.trim()
   if (filters.dateFrom) query.dateFrom = filters.dateFrom
   if (filters.dateTo) query.dateTo = filters.dateTo
   if (filters.month) query.month = filters.month
@@ -93,6 +118,14 @@ const loadTransactions = async () => {
   }
 }
 
+const loadCategories = async () => {
+  try {
+    categories.value = await listCategories()
+  } catch (error: any) {
+    toast.add({ title: 'Failed to load categories', description: error?.message || 'Try again', color: 'error' })
+  }
+}
+
 const applyFilters = async () => {
   filters.page = 0
   await loadTransactions()
@@ -101,7 +134,7 @@ const applyFilters = async () => {
 const clearFilters = async () => {
   filters.search = ''
   filters.type = ALL_TYPES
-  filters.category = ''
+  filters.category = ALL_CATEGORIES
   filters.dateFrom = ''
   filters.dateTo = ''
   filters.month = null
@@ -171,7 +204,7 @@ const nextPage = async () => {
 const formatAmount = (tx: Transaction) =>
   `${tx.currency} ${Number(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-await loadTransactions()
+await Promise.all([loadTransactions(), loadCategories()])
 </script>
 
 <template>
@@ -183,7 +216,7 @@ await loadTransactions()
       <div class="grid gap-3 md:grid-cols-3">
         <UInput v-model="filters.search" placeholder="Search description/notes" />
         <USelect v-model="filters.type" :items="[{ label: 'All types', value: ALL_TYPES }, ...typeItems]" />
-        <UInput v-model="filters.category" placeholder="Category (e.g. Food)" />
+        <USelect v-model="filters.category" :items="filterCategoryItems" />
         <UInput v-model="filters.dateFrom" type="date" />
         <UInput v-model="filters.dateTo" type="date" />
         <div class="grid grid-cols-2 gap-3">
@@ -211,7 +244,7 @@ await loadTransactions()
           required
           @blur="form.currency = form.currency.trim().toUpperCase()"
         />
-        <UInput v-model="form.category" placeholder="Category" required />
+        <USelect v-model="form.category" :items="formCategoryItems" placeholder="Select category" required />
         <UInput v-model="form.transactionDate" type="date" required />
         <UInput v-model="form.description" placeholder="Description (optional)" />
         <UTextarea v-model="form.notes" class="md:col-span-2" placeholder="Notes (optional)" :rows="3" />

@@ -1,0 +1,26 @@
+{
+  "name": "finvista-frontend",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@nuxt/ui": "4.5.1",
+    "@pinia/nuxt": "latest",
+    "@vite-pwa/nuxt": "latest",
+    "nuxt": "^4.3.1",
+    "pinia-plugin-persistedstate": "latest",
+    "vue": "^3.5.29",
+    "vue-router": "^4.6.4"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^4.2.1"
+  }
+}

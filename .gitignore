@@ -1,0 +1,21 @@
+.idea/
+
+# Backend build artifacts
+finvista-backend/.gradle/
+finvista-backend/bin/
+finvista-backend/build/
+
+# Frontend local/compiled artifacts
+finvista-frontend/.idea/
+finvista-frontend/.nuxt/
+finvista-frontend/.output/
+finvista-frontend/.data/
+finvista-frontend/.nitro/
+finvista-frontend/.cache/
+finvista-frontend/dist/
+finvista-frontend/node_modules/
+finvista-frontend/logs/
+finvista-frontend/*.log
+
+# OS files
+.DS_Store

@@ -1,0 +1,11 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+@source "../../**/*.{vue,js,jsx,mjs,ts,tsx}";
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+}

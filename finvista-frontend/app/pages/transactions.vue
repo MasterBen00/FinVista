@@ -1,0 +1,278 @@
+<script setup lang="ts">
+import type { Transaction, TransactionPayload, TransactionType } from '~/types/transaction'
+
+definePageMeta({ middleware: ['auth'] })
+
+const toast = useToast()
+const { listTransactions, createTransaction, updateTransaction, deleteTransaction } = useTransactionApi()
+
+const loading = ref(false)
+const submitting = ref(false)
+const editingId = ref<string | null>(null)
+const ALL_TYPES = 'ALL' as const
+
+const filters = reactive({
+  search: '',
+  type: ALL_TYPES as typeof ALL_TYPES | TransactionType,
+  category: '',
+  dateFrom: '',
+  dateTo: '',
+  month: null as number | null,
+  year: null as number | null,
+  page: 0,
+  size: 15
+})
+
+const transactions = ref<Transaction[]>([])
+const totalElements = ref(0)
+const totalPages = ref(0)
+
+const form = reactive({
+  type: 'EXPENSE' as TransactionType,
+  amount: '',
+  currency: 'BDT',
+  category: '',
+  description: '',
+  notes: '',
+  transactionDate: new Date().toISOString().slice(0, 10)
+})
+
+const typeItems = [
+  { label: 'Expense', value: 'EXPENSE' },
+  { label: 'Income', value: 'INCOME' },
+  { label: 'Transfer', value: 'TRANSFER' }
+] as const
+
+const resetForm = () => {
+  editingId.value = null
+  form.type = 'EXPENSE'
+  form.amount = ''
+  form.currency = 'BDT'
+  form.category = ''
+  form.description = ''
+  form.notes = ''
+  form.transactionDate = new Date().toISOString().slice(0, 10)
+}
+
+const toPayload = (): TransactionPayload => ({
+  type: form.type,
+  amount: Number(form.amount),
+  currency: form.currency.trim().toUpperCase(),
+  category: form.category.trim(),
+  description: form.description.trim(),
+  notes: form.notes.trim(),
+  transactionDate: form.transactionDate
+})
+
+const buildQuery = () => {
+  const query: Record<string, string | number> = {
+    page: filters.page,
+    size: filters.size
+  }
+  if (filters.search.trim()) query.search = filters.search.trim()
+  if (filters.type !== ALL_TYPES) query.type = filters.type
+  if (filters.category.trim()) query.category = filters.category.trim()
+  if (filters.dateFrom) query.dateFrom = filters.dateFrom
+  if (filters.dateTo) query.dateTo = filters.dateTo
+  if (filters.month) query.month = filters.month
+  if (filters.year) query.year = filters.year
+  return query
+}
+
+const loadTransactions = async () => {
+  loading.value = true
+  try {
+    const page = await listTransactions(buildQuery())
+    transactions.value = page.items
+    totalElements.value = page.totalElements
+    totalPages.value = page.totalPages
+  } catch (error: any) {
+    toast.add({ title: 'Failed to load transactions', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    loading.value = false
+  }
+}
+
+const applyFilters = async () => {
+  filters.page = 0
+  await loadTransactions()
+}
+
+const clearFilters = async () => {
+  filters.search = ''
+  filters.type = ALL_TYPES
+  filters.category = ''
+  filters.dateFrom = ''
+  filters.dateTo = ''
+  filters.month = null
+  filters.year = null
+  filters.page = 0
+  await loadTransactions()
+}
+
+const saveTransaction = async () => {
+  if (!form.category.trim() || !form.amount || Number(form.amount) <= 0 || !form.transactionDate) {
+    toast.add({ title: 'Invalid transaction', description: 'Category, amount, and date are required.', color: 'error' })
+    return
+  }
+  submitting.value = true
+  try {
+    if (editingId.value) {
+      await updateTransaction(editingId.value, toPayload())
+      toast.add({ title: 'Transaction updated' })
+    } else {
+      await createTransaction(toPayload())
+      toast.add({ title: 'Transaction added' })
+    }
+    resetForm()
+    await loadTransactions()
+  } catch (error: any) {
+    toast.add({ title: 'Save failed', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    submitting.value = false
+  }
+}
+
+const editTransaction = (tx: Transaction) => {
+  editingId.value = tx.id
+  form.type = tx.type
+  form.amount = tx.amount
+  form.currency = tx.currency
+  form.category = tx.category
+  form.description = tx.description || ''
+  form.notes = tx.notes || ''
+  form.transactionDate = tx.transactionDate
+}
+
+const removeTransaction = async (id: string) => {
+  const ok = confirm('Delete this transaction?')
+  if (!ok) return
+  try {
+    await deleteTransaction(id)
+    toast.add({ title: 'Transaction deleted' })
+    await loadTransactions()
+  } catch (error: any) {
+    toast.add({ title: 'Delete failed', description: error?.message || 'Try again', color: 'error' })
+  }
+}
+
+const previousPage = async () => {
+  if (filters.page <= 0) return
+  filters.page -= 1
+  await loadTransactions()
+}
+
+const nextPage = async () => {
+  if (filters.page + 1 >= totalPages.value) return
+  filters.page += 1
+  await loadTransactions()
+}
+
+const formatAmount = (tx: Transaction) =>
+  `${tx.currency} ${Number(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+await loadTransactions()
+</script>
+
+<template>
+  <div class="space-y-6">
+    <UCard>
+      <template #header>
+        <h1 class="text-xl font-semibold">Transactions</h1>
+      </template>
+      <div class="grid gap-3 md:grid-cols-3">
+        <UInput v-model="filters.search" placeholder="Search description/notes" />
+        <USelect v-model="filters.type" :items="[{ label: 'All types', value: ALL_TYPES }, ...typeItems]" />
+        <UInput v-model="filters.category" placeholder="Category (e.g. Food)" />
+        <UInput v-model="filters.dateFrom" type="date" />
+        <UInput v-model="filters.dateTo" type="date" />
+        <div class="grid grid-cols-2 gap-3">
+          <UInput v-model="filters.month" type="number" min="1" max="12" placeholder="Month" />
+          <UInput v-model="filters.year" type="number" min="1970" max="2200" placeholder="Year" />
+        </div>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <UButton color="neutral" variant="soft" @click="clearFilters">Reset</UButton>
+        <UButton @click="applyFilters">Apply filters</UButton>
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header>
+        <h2 class="text-lg font-semibold">{{ editingId ? 'Edit transaction' : 'Add transaction' }}</h2>
+      </template>
+      <form class="grid gap-3 md:grid-cols-2" @submit.prevent="saveTransaction">
+        <USelect v-model="form.type" :items="typeItems" />
+        <UInput v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="Amount" required />
+        <UInput
+          v-model="form.currency"
+          maxlength="3"
+          placeholder="Currency (BDT)"
+          required
+          @blur="form.currency = form.currency.trim().toUpperCase()"
+        />
+        <UInput v-model="form.category" placeholder="Category" required />
+        <UInput v-model="form.transactionDate" type="date" required />
+        <UInput v-model="form.description" placeholder="Description (optional)" />
+        <UTextarea v-model="form.notes" class="md:col-span-2" placeholder="Notes (optional)" :rows="3" />
+        <div class="md:col-span-2 flex flex-wrap gap-2">
+          <UButton type="submit" :loading="submitting">{{ editingId ? 'Update' : 'Add' }}</UButton>
+          <UButton v-if="editingId" type="button" color="neutral" variant="soft" @click="resetForm">Cancel edit</UButton>
+        </div>
+      </form>
+    </UCard>
+
+    <UCard>
+      <template #header>
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-lg font-semibold">History</h2>
+          <UBadge color="neutral" variant="soft">{{ totalElements }} total</UBadge>
+        </div>
+      </template>
+
+      <div v-if="loading" class="space-y-2">
+        <USkeleton class="h-16 w-full" />
+        <USkeleton class="h-16 w-full" />
+      </div>
+
+      <div v-else-if="!transactions.length" class="py-8 text-sm text-muted">
+        No transactions found. Add your first transaction above.
+      </div>
+
+      <div v-else class="space-y-3">
+        <div
+          v-for="tx in transactions"
+          :key="tx.id"
+          class="rounded-xl border border-default p-3"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <UBadge :color="tx.type === 'INCOME' ? 'success' : tx.type === 'EXPENSE' ? 'error' : 'info'" variant="soft">
+                  {{ tx.type }}
+                </UBadge>
+                <span class="text-sm text-muted">{{ tx.category }}</span>
+              </div>
+              <p class="font-semibold">{{ formatAmount(tx) }}</p>
+              <p v-if="tx.description" class="text-sm text-muted">{{ tx.description }}</p>
+              <p v-if="tx.notes" class="text-sm text-muted">{{ tx.notes }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs text-muted">{{ tx.transactionDate }}</span>
+              <UButton size="xs" color="neutral" variant="soft" @click="editTransaction(tx)">Edit</UButton>
+              <UButton size="xs" color="error" variant="soft" @click="removeTransaction(tx.id)">Delete</UButton>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 flex items-center justify-between">
+        <UButton size="sm" color="neutral" variant="soft" :disabled="filters.page <= 0" @click="previousPage">Previous</UButton>
+        <span class="text-sm text-muted">
+          Page {{ filters.page + 1 }} / {{ Math.max(totalPages, 1) }}
+        </span>
+        <UButton size="sm" color="neutral" variant="soft" :disabled="filters.page + 1 >= totalPages" @click="nextPage">Next</UButton>
+      </div>
+    </UCard>
+  </div>
+</template>

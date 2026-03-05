@@ -1,0 +1,43 @@
+package com.beniamin.finvista.transaction;
+
+import com.beniamin.finvista.transaction.dto.CreateTransactionRequest;
+import com.beniamin.finvista.transaction.dto.TransactionResponse;
+import com.beniamin.finvista.transaction.dto.UpdateTransactionRequest;
+import java.util.Locale;
+import org.mapstruct.AfterMapping;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+
+@Mapper(componentModel = "spring")
+public interface TransactionMapper {
+	@Mapping(target = "id", ignore = true)
+	@Mapping(target = "user", ignore = true)
+	@Mapping(target = "createdAt", ignore = true)
+	@Mapping(target = "updatedAt", ignore = true)
+	TransactionEntry toEntity(CreateTransactionRequest request);
+
+	@Mapping(target = "id", ignore = true)
+	@Mapping(target = "user", ignore = true)
+	@Mapping(target = "createdAt", ignore = true)
+	@Mapping(target = "updatedAt", ignore = true)
+	void update(@MappingTarget TransactionEntry target, UpdateTransactionRequest request);
+
+	TransactionResponse toResponse(TransactionEntry entity);
+
+	@AfterMapping
+	default void normalizeCurrency(@MappingTarget TransactionEntry target) {
+		if (target.getCurrency() != null) {
+			target.setCurrency(target.getCurrency().trim().toUpperCase(Locale.ROOT));
+		}
+		if (target.getCategory() != null) {
+			target.setCategory(target.getCategory().trim());
+		}
+		if (target.getDescription() != null) {
+			target.setDescription(target.getDescription().trim());
+		}
+		if (target.getNotes() != null) {
+			target.setNotes(target.getNotes().trim());
+		}
+	}
+}

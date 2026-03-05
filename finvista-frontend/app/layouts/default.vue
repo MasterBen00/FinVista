@@ -15,6 +15,7 @@ const onLogout = async () => {
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
         <NuxtLink to="/dashboard" class="text-lg font-semibold">FinVista</NuxtLink>
         <div class="flex items-center gap-3">
+          <UButton v-if="authStore.isAuthenticated" variant="ghost" to="/transactions">Transactions</UButton>
           <UButton v-if="authStore.isAuthenticated" variant="ghost" to="/profile">Profile</UButton>
           <UButton v-if="authStore.isAuthenticated" color="neutral" variant="soft" @click="onLogout">Logout</UButton>
           <UButton v-else variant="soft" to="/login">Login</UButton>

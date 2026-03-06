@@ -2,6 +2,7 @@ package com.beniamin.finvista.report;
 
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
+import com.beniamin.finvista.currency.CurrencyConversionService;
 import com.beniamin.finvista.report.dto.ReportCategoryTotal;
 import com.beniamin.finvista.report.dto.ReportSummaryResponse;
 import com.beniamin.finvista.report.dto.ReportTypeTotal;
@@ -9,6 +10,8 @@ import com.beniamin.finvista.transaction.TransactionEntry;
 import com.beniamin.finvista.transaction.TransactionMapper;
 import com.beniamin.finvista.transaction.TransactionRepository;
 import com.beniamin.finvista.transaction.TransactionType;
+import com.beniamin.finvista.user.AppUser;
+import com.beniamin.finvista.user.AppUserRepository;
 import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.layout.Document;
@@ -37,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReportService {
 	private final TransactionRepository transactionRepository;
 	private final TransactionMapper transactionMapper;
+	private final AppUserRepository appUserRepository;
+	private final CurrencyConversionService currencyConversionService;
 
 	@Transactional(readOnly = true)
 	public ReportSummaryResponse summary(
@@ -48,7 +53,8 @@ public class ReportService {
 	) {
 		DateRange dateRange = resolveDateRange(fromDate, toDate, month, year);
 		List<TransactionEntry> transactions = loadTransactions(authentication, dateRange);
-		return toSummary(dateRange, transactions);
+		String defaultCurrency = loadDefaultCurrency(authentication);
+		return toSummary(dateRange, transactions, defaultCurrency);
 	}
 
 	@Transactional(readOnly = true)
@@ -86,7 +92,8 @@ public class ReportService {
 	) {
 		DateRange dateRange = resolveDateRange(fromDate, toDate, month, year);
 		List<TransactionEntry> transactions = loadTransactions(authentication, dateRange);
-		ReportSummaryResponse summary = toSummary(dateRange, transactions);
+		String defaultCurrency = loadDefaultCurrency(authentication);
+		ReportSummaryResponse summary = toSummary(dateRange, transactions, defaultCurrency);
 
 		ByteArrayOutputStream output = new ByteArrayOutputStream();
 		try {
@@ -95,6 +102,7 @@ public class ReportService {
 			Document document = new Document(pdf);
 			document.add(new Paragraph("FinVista Report").setFontSize(18));
 			document.add(new Paragraph("Period: " + dateRange.fromDate() + " to " + dateRange.toDate()));
+			document.add(new Paragraph("Summary Currency: " + defaultCurrency));
 			document.add(new Paragraph(" "));
 			document.add(new Paragraph("Income: " + summary.totalIncome()));
 			document.add(new Paragraph("Expense: " + summary.totalExpense()));
@@ -124,20 +132,21 @@ public class ReportService {
 		return output.toByteArray();
 	}
 
-	private ReportSummaryResponse toSummary(DateRange dateRange, List<TransactionEntry> transactions) {
+	private ReportSummaryResponse toSummary(DateRange dateRange, List<TransactionEntry> transactions, String defaultCurrency) {
 		BigDecimal income = BigDecimal.ZERO;
 		BigDecimal expense = BigDecimal.ZERO;
 		Map<TransactionType, BigDecimal> byType = new LinkedHashMap<>();
 		Map<String, BigDecimal> byCategory = new LinkedHashMap<>();
 
 		for (TransactionEntry tx : transactions) {
-			byType.put(tx.getType(), byType.getOrDefault(tx.getType(), BigDecimal.ZERO).add(tx.getAmount()));
-			byCategory.put(tx.getCategory(), byCategory.getOrDefault(tx.getCategory(), BigDecimal.ZERO).add(tx.getAmount()));
+			BigDecimal converted = currencyConversionService.convert(tx.getAmount(), tx.getCurrency(), defaultCurrency, tx.getTransactionDate());
+			byType.put(tx.getType(), byType.getOrDefault(tx.getType(), BigDecimal.ZERO).add(converted));
+			byCategory.put(tx.getCategory(), byCategory.getOrDefault(tx.getCategory(), BigDecimal.ZERO).add(converted));
 			if (tx.getType() == TransactionType.INCOME) {
-				income = income.add(tx.getAmount());
+				income = income.add(converted);
 			}
 			if (tx.getType() == TransactionType.EXPENSE) {
-				expense = expense.add(tx.getAmount());
+				expense = expense.add(converted);
 			}
 		}
 
@@ -225,6 +234,13 @@ public class ReportService {
 
 	private String valueOrEmpty(String value) {
 		return value == null ? "" : value;
+	}
+
+	private String loadDefaultCurrency(Authentication authentication) {
+		UUID userId = requirePrincipal(authentication).id();
+		AppUser user = appUserRepository.findById(userId)
+			.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated"));
+		return user.getDefaultCurrency();
 	}
 
 	private record DateRange(LocalDate fromDate, LocalDate toDate) {

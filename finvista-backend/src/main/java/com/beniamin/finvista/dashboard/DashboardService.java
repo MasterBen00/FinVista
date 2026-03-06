@@ -2,6 +2,7 @@ package com.beniamin.finvista.dashboard;
 
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
+import com.beniamin.finvista.currency.CurrencyConversionService;
 import com.beniamin.finvista.dashboard.dto.CategoryBreakdownItem;
 import com.beniamin.finvista.dashboard.dto.DashboardSummaryResponse;
 import com.beniamin.finvista.dashboard.dto.MonthlyTrendItem;
@@ -10,6 +11,8 @@ import com.beniamin.finvista.transaction.TransactionMapper;
 import com.beniamin.finvista.transaction.TransactionRepository;
 import com.beniamin.finvista.transaction.TransactionType;
 import com.beniamin.finvista.transaction.dto.TransactionResponse;
+import com.beniamin.finvista.user.AppUser;
+import com.beniamin.finvista.user.AppUserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -34,10 +37,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardService {
 	private final TransactionRepository transactionRepository;
 	private final TransactionMapper transactionMapper;
+	private final AppUserRepository appUserRepository;
+	private final CurrencyConversionService currencyConversionService;
 
 	@Transactional(readOnly = true)
 	public DashboardSummaryResponse summary(Authentication authentication, Integer months) {
 		UUID userId = requirePrincipal(authentication).id();
+		AppUser user = appUserRepository.findById(userId)
+			.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated"));
+		String defaultCurrency = user.getDefaultCurrency();
 		int effectiveMonths = months == null ? 12 : months;
 		if (effectiveMonths < 6 || effectiveMonths > 12) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Months must be between 6 and 12");
@@ -47,9 +55,33 @@ public class DashboardService {
 		LocalDate monthStart = today.withDayOfMonth(1);
 		LocalDate monthEnd = today.withDayOfMonth(today.lengthOfMonth());
 
-		BigDecimal currentBalance = safeAmount(transactionRepository.netBalance(userId));
-		BigDecimal monthIncome = safeAmount(transactionRepository.incomeInRange(userId, monthStart, monthEnd));
-		BigDecimal monthExpense = safeAmount(transactionRepository.expenseInRange(userId, monthStart, monthEnd));
+		BigDecimal currentBalance = BigDecimal.ZERO;
+		for (TransactionEntry entry : transactionRepository.findByUserIdOrderByTransactionDateDescCreatedAtDesc(userId)) {
+			BigDecimal converted = convert(entry, defaultCurrency);
+			if (entry.getType() == TransactionType.INCOME) {
+				currentBalance = currentBalance.add(converted);
+			}
+			if (entry.getType() == TransactionType.EXPENSE) {
+				currentBalance = currentBalance.subtract(converted);
+			}
+		}
+
+		List<TransactionEntry> monthTransactions = transactionRepository.findByUserIdAndTransactionDateBetweenOrderByTransactionDateDescCreatedAtDesc(
+			userId,
+			monthStart,
+			monthEnd
+		);
+		BigDecimal monthIncome = BigDecimal.ZERO;
+		BigDecimal monthExpense = BigDecimal.ZERO;
+		for (TransactionEntry entry : monthTransactions) {
+			BigDecimal converted = convert(entry, defaultCurrency);
+			if (entry.getType() == TransactionType.INCOME) {
+				monthIncome = monthIncome.add(converted);
+			}
+			if (entry.getType() == TransactionType.EXPENSE) {
+				monthExpense = monthExpense.add(converted);
+			}
+		}
 		BigDecimal savingsRate = monthIncome.signum() <= 0
 			? BigDecimal.ZERO
 			: monthIncome.subtract(monthExpense)
@@ -61,9 +93,17 @@ public class DashboardService {
 			.map(transactionMapper::toResponse)
 			.toList();
 
-		List<CategoryBreakdownItem> breakdown = transactionRepository.expenseCategoryBreakdown(userId, monthStart, monthEnd)
-			.stream()
-			.map(row -> new CategoryBreakdownItem(row.getCategory(), safeAmount(row.getTotal())))
+		Map<String, BigDecimal> monthBreakdown = new HashMap<>();
+		for (TransactionEntry entry : monthTransactions) {
+			if (entry.getType() != TransactionType.EXPENSE) {
+				continue;
+			}
+			BigDecimal converted = convert(entry, defaultCurrency);
+			monthBreakdown.put(entry.getCategory(), monthBreakdown.getOrDefault(entry.getCategory(), BigDecimal.ZERO).add(converted));
+		}
+		List<CategoryBreakdownItem> breakdown = monthBreakdown.entrySet().stream()
+			.sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
+			.map(entry -> new CategoryBreakdownItem(entry.getKey(), safeAmount(entry.getValue())))
 			.toList();
 
 		LocalDate trendStart = YearMonth.from(today).minusMonths(effectiveMonths - 1L).atDay(1);
@@ -72,11 +112,12 @@ public class DashboardService {
 		for (TransactionEntry entry : trendTransactions) {
 			YearMonth ym = YearMonth.from(entry.getTransactionDate());
 			Totals totals = trendByMonth.computeIfAbsent(ym, ignored -> new Totals());
+			BigDecimal converted = convert(entry, defaultCurrency);
 			if (entry.getType() == TransactionType.INCOME) {
-				totals.income = totals.income.add(entry.getAmount());
+				totals.income = totals.income.add(converted);
 			}
 			if (entry.getType() == TransactionType.EXPENSE) {
-				totals.expense = totals.expense.add(entry.getAmount());
+				totals.expense = totals.expense.add(converted);
 			}
 		}
 		List<MonthlyTrendItem> trend = new ArrayList<>();
@@ -106,6 +147,10 @@ public class DashboardService {
 
 	private BigDecimal safeAmount(BigDecimal value) {
 		return value == null ? BigDecimal.ZERO : value;
+	}
+
+	private BigDecimal convert(TransactionEntry entry, String defaultCurrency) {
+		return currencyConversionService.convert(entry.getAmount(), entry.getCurrency(), defaultCurrency, entry.getTransactionDate());
 	}
 
 	private UserPrincipal requirePrincipal(Authentication authentication) {

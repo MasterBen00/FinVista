@@ -3,9 +3,21 @@ import type { Category } from '~/types/category'
 import type { DashboardSummary } from '~/types/dashboard'
 import type { InsightItem } from '~/types/insight'
 import type { Transaction, TransactionPayload, TransactionType } from '~/types/transaction'
+import {
+  ArcElement,
+  CategoryScale,
+  Chart as ChartJS,
+  Legend,
+  LineElement,
+  LinearScale,
+  PointElement,
+  Tooltip
+} from 'chart.js'
 import { useAuthStore } from '~/stores/auth'
+import { Line, Pie } from 'vue-chartjs'
 
 definePageMeta({ middleware: ['auth'] })
+ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, PointElement, LineElement)
 
 const authStore = useAuthStore()
 const toast = useToast()
@@ -53,61 +65,76 @@ const monthlyIncome = computed(() => Number(summary.value?.monthIncome || 0))
 const monthlyExpense = computed(() => Number(summary.value?.monthExpense || 0))
 const monthlySavings = computed(() => monthlyIncome.value - monthlyExpense.value)
 
-const categoryChartSlices = computed(() => {
-  const items = summary.value?.categoryBreakdown || []
-  const total = items.reduce((acc, item) => acc + Number(item.amount), 0)
-  if (!items.length || total <= 0) return []
+const categoryChartSlices = computed(() =>
+  (summary.value?.categoryBreakdown || []).map((item, index) => ({
+    category: item.category,
+    amount: Number(item.amount),
+    color: chartPalette[index % chartPalette.length]
+  }))
+)
 
-  let start = 0
-  return items.map((item, index) => {
-    const amount = Number(item.amount)
-    const pct = (amount / total) * 100
-    const end = start + pct
-    const color = chartPalette[index % chartPalette.length]
-    const slice = {
-      ...item,
-      amount,
-      pct,
-      color,
-      start,
-      end
+const pieData = computed(() => ({
+  labels: categoryChartSlices.value.map((item) => item.category),
+  datasets: [
+    {
+      data: categoryChartSlices.value.map((item) => item.amount),
+      backgroundColor: categoryChartSlices.value.map((item) => item.color),
+      borderWidth: 0
     }
-    start = end
-    return slice
-  })
-})
+  ]
+}))
 
-const pieBackground = computed(() => {
-  if (!categoryChartSlices.value.length) {
-    return 'conic-gradient(#E2E8F0 0 100%)'
+const pieOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: { display: false }
   }
-  const stops = categoryChartSlices.value.map((slice) => `${slice.color} ${slice.start}% ${slice.end}%`)
-  return `conic-gradient(${stops.join(', ')})`
-})
+}
 
-const trendSeries = computed(() => {
-  const points = summary.value?.monthlyTrend || []
-  if (!points.length) return { income: '', expense: '' }
+const trendData = computed(() => ({
+  labels: (summary.value?.monthlyTrend || []).map((item) => item.label),
+  datasets: [
+    {
+      label: 'Income',
+      data: (summary.value?.monthlyTrend || []).map((item) => Number(item.income)),
+      borderColor: '#10B981',
+      backgroundColor: 'rgba(16, 185, 129, 0.15)',
+      tension: 0.3,
+      fill: false
+    },
+    {
+      label: 'Expense',
+      data: (summary.value?.monthlyTrend || []).map((item) => Number(item.expense)),
+      borderColor: '#EF4444',
+      backgroundColor: 'rgba(239, 68, 68, 0.15)',
+      tension: 0.3,
+      fill: false
+    }
+  ]
+}))
 
-  const maxY = Math.max(
-    ...points.map((item) => Math.max(Number(item.income), Number(item.expense))),
-    1
-  )
-  const width = 100
-  const height = 40
-  const stepX = points.length === 1 ? width : width / (points.length - 1)
-
-  const mapPoint = (value: number, index: number) => {
-    const x = index * stepX
-    const y = height - (value / maxY) * height
-    return `${x},${y}`
+const trendOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: {
+      labels: {
+        color: '#94A3B8'
+      }
+    }
+  },
+  scales: {
+    x: {
+      ticks: { color: '#94A3B8' },
+      grid: { color: 'rgba(148, 163, 184, 0.15)' }
+    },
+    y: {
+      ticks: { color: '#94A3B8' },
+      grid: { color: 'rgba(148, 163, 184, 0.15)' }
+    }
   }
-
-  return {
-    income: points.map((item, index) => mapPoint(Number(item.income), index)).join(' '),
-    expense: points.map((item, index) => mapPoint(Number(item.expense), index)).join(' ')
-  }
-})
+}
 
 const formatMoney = (value: string | number) => {
   const amount = Number(value || 0)
@@ -246,7 +273,14 @@ await loadDashboard()
         </template>
 
         <div class="flex flex-col gap-4 md:flex-row md:items-center">
-          <div class="mx-auto h-44 w-44 rounded-full border border-default" :style="{ background: pieBackground }" />
+          <div class="h-56 w-full md:w-1/2">
+            <ClientOnly>
+              <Pie v-if="categoryChartSlices.length" :data="pieData" :options="pieOptions" />
+              <template #fallback>
+                <USkeleton class="h-full w-full" />
+              </template>
+            </ClientOnly>
+          </div>
           <div class="flex-1 space-y-2">
             <div v-if="!categoryChartSlices.length" class="text-sm text-muted">No expense data for this month.</div>
             <div v-for="slice in categoryChartSlices" :key="slice.category" class="flex items-center justify-between gap-3 text-sm">
@@ -266,18 +300,13 @@ await loadDashboard()
         </template>
 
         <div v-if="!(summary?.monthlyTrend?.length)" class="text-sm text-muted">No trend data yet.</div>
-        <div v-else class="space-y-3">
-          <svg viewBox="0 0 100 40" class="h-52 w-full rounded-lg border border-default bg-slate-50 p-2 dark:bg-slate-900">
-            <polyline :points="trendSeries.income" fill="none" stroke="#10B981" stroke-width="1.5" />
-            <polyline :points="trendSeries.expense" fill="none" stroke="#EF4444" stroke-width="1.5" />
-          </svg>
-          <div class="flex flex-wrap items-center gap-4 text-sm">
-            <div class="flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-emerald-500" />Income</div>
-            <div class="flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-rose-500" />Expense</div>
-          </div>
-          <div class="grid grid-cols-3 gap-2 text-xs text-muted md:grid-cols-4">
-            <span v-for="item in summary?.monthlyTrend" :key="item.label">{{ item.label }}</span>
-          </div>
+        <div v-else class="h-64">
+          <ClientOnly>
+            <Line :data="trendData" :options="trendOptions" />
+            <template #fallback>
+              <USkeleton class="h-full w-full" />
+            </template>
+          </ClientOnly>
         </div>
       </UCard>
     </div>

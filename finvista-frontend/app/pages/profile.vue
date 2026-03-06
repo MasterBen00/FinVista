@@ -11,6 +11,16 @@ const languageItems = [
   { label: 'Bangla', value: 'bn' }
 ] as const
 
+const currencyItems = [
+  { label: 'Bangladeshi Taka (BDT)', value: 'BDT' },
+  { label: 'US Dollar (USD)', value: 'USD' },
+  { label: 'Euro (EUR)', value: 'EUR' },
+  { label: 'British Pound (GBP)', value: 'GBP' },
+  { label: 'Indian Rupee (INR)', value: 'INR' },
+  { label: 'UAE Dirham (AED)', value: 'AED' },
+  { label: 'Saudi Riyal (SAR)', value: 'SAR' }
+] as const
+
 const form = reactive({
   fullName: authStore.user?.fullName || '',
   defaultCurrency: authStore.user?.defaultCurrency || 'BDT',
@@ -97,15 +107,12 @@ const submit = async () => {
         <div class="space-y-4">
           <div class="grid gap-2">
             <label for="profile-currency" class="text-sm font-medium">Default currency</label>
-            <UInput
+            <USelect
               id="profile-currency"
               v-model="form.defaultCurrency"
-              maxlength="3"
-              placeholder="BDT"
-              required
-              @blur="form.defaultCurrency = form.defaultCurrency.trim().toUpperCase()"
+              :items="currencyItems"
             />
-            <p class="text-xs text-muted">Use 3-letter code, e.g. BDT, USD, EUR.</p>
+            <p class="text-xs text-muted">Pick your default money unit for totals and reports.</p>
           </div>
           <div class="grid gap-2">
             <label for="profile-language" class="text-sm font-medium">Language</label>

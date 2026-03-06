@@ -49,13 +49,17 @@ await loadStatus()
           <h2 class="text-lg font-semibold">AI Insights Provider</h2>
         </template>
         <div v-if="insightStatus" class="space-y-2 text-sm">
-          <p>Provider: <span class="font-medium">{{ insightStatus.provider }}</span></p>
+          <p>Configured provider: <span class="font-medium">{{ insightStatus.configuredProvider }}</span></p>
+          <p>Active provider: <span class="font-medium">{{ insightStatus.activeProvider }}</span></p>
+          <p>Failover order: <span class="font-medium">{{ insightStatus.failoverOrder.join(' -> ') }}</span></p>
+          <p>Plan: <span class="font-medium">{{ insightStatus.plan }}</span></p>
           <p>Supported: <span class="font-medium">{{ insightStatus.supported ? 'Yes' : 'No' }}</span></p>
           <p>Healthy: <span class="font-medium">{{ insightStatus.healthy ? 'Yes' : 'No' }}</span></p>
           <p>Last success: <span class="font-medium">{{ insightStatus.lastSuccessAt || '-' }}</span></p>
           <p>Last error: <span class="font-medium">{{ insightStatus.lastError || '-' }}</span></p>
           <p>Cooldown: <span class="font-medium">{{ insightStatus.cooldownSeconds }}s</span></p>
           <p>Window limit: <span class="font-medium">{{ insightStatus.maxRequestsPerWindow }} / {{ insightStatus.windowSeconds }}s</span></p>
+          <p>Daily limit: <span class="font-medium">{{ insightStatus.dailyLimit }}</span></p>
         </div>
       </UCard>
 

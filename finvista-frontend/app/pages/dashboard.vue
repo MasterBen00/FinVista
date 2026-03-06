@@ -342,10 +342,13 @@ await Promise.all([loadDashboard(), loadInsightStatus()])
           <div class="space-y-1">
             <h2 class="text-lg font-semibold">AI Insights</h2>
             <p v-if="insightStatus" class="text-xs text-muted">
-              Provider: {{ insightStatus.provider }} ·
+              Provider: {{ insightStatus.activeProvider }} · Plan: {{ insightStatus.plan }} ·
               <span :class="insightStatus.healthy ? 'text-emerald-500' : 'text-rose-500'">
                 {{ insightStatus.healthy ? 'Healthy' : 'Issue detected' }}
               </span>
+            </p>
+            <p v-if="insightStatus" class="text-xs text-muted">
+              Quota: {{ insightStatus.maxRequestsPerWindow }}/{{ insightStatus.windowSeconds }}s, daily {{ insightStatus.dailyLimit }}
             </p>
           </div>
           <UButton size="sm" color="neutral" variant="soft" :loading="insightsLoading" @click="loadInsights">

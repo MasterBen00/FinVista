@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -60,6 +61,11 @@ public class AuthController {
 		return ResponseEntity.ok(authService.currentUser(authentication));
 	}
 
+	@GetMapping("/csrf")
+	public ResponseEntity<CsrfTokenResponse> csrf(CsrfToken csrfToken) {
+		return ResponseEntity.ok(new CsrfTokenResponse(csrfToken.getToken(), csrfToken.getHeaderName()));
+	}
+
 	@PostMapping("/password-reset/request")
 	public ResponseEntity<MessageResponse> requestPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
 		return ResponseEntity.ok(new MessageResponse(authService.requestPasswordReset(request)));
@@ -86,5 +92,8 @@ public class AuthController {
 	}
 
 	public record MessageResponse(String message) {
+	}
+
+	public record CsrfTokenResponse(String token, String headerName) {
 	}
 }

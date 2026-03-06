@@ -39,15 +39,22 @@ Frontend base (local): `http://localhost:3000`
 - `/profile` (protected)
   - Update profile fields and default currency dropdown
   - Language selection (`en`, `bn`)
+  - Shows current plan (`FREE`/`PRO`)
   - Link to dev/system debug page
 - `/dev/system` (protected, hidden operational page)
   - AI status card
+  - AI failover chain and plan quota details
   - Currency sync status card
 
 ## Shared UI Behavior
 
 - Top navigation is in `app/layouts/default.vue`
 - Theme switcher supports `system`, `light`, `dark`
+- Header includes:
+  - offline badge when connection is down
+  - install button when PWA install prompt is available
 - API calls use composables and cookie auth (`credentials: include`)
+- API composable auto-handles CSRF:
+  - fetches `/api/auth/csrf` when needed
+  - sends `X-XSRF-TOKEN` for unsafe requests
 - Auth state uses Pinia store with persisted state plugin
-

@@ -72,7 +72,7 @@ const submit = async () => {
           </p>
         </div>
         <UBadge color="neutral" variant="soft" class="whitespace-nowrap">
-          Account settings
+          {{ authStore.user?.plan || 'FREE' }} Plan
         </UBadge>
       </div>
     </UCard>
@@ -140,6 +140,10 @@ const submit = async () => {
           <div class="flex items-center justify-between gap-3">
             <span class="text-muted">Currency</span>
             <span class="font-medium">{{ form.defaultCurrency.toUpperCase() || 'BDT' }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-muted">Plan</span>
+            <span class="font-medium">{{ authStore.user?.plan || 'FREE' }}</span>
           </div>
           <div class="pt-2">
             <UButton size="xs" color="neutral" variant="soft" to="/dev/system">Open system debug</UButton>

@@ -5,6 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "app.ai")
 public record AiProperties(
 	String provider,
+	String failoverOrder,
 	int timeoutSeconds,
 	GuardrailProperties guardrail,
 	ProviderProperties groq,
@@ -15,7 +16,18 @@ public record AiProperties(
 	public record GuardrailProperties(
 		int cooldownSeconds,
 		int maxRequestsPerWindow,
-		int windowSeconds
+		int windowSeconds,
+		int dailyLimit,
+		PlanGuardrailProperties free,
+		PlanGuardrailProperties pro
+	) {
+	}
+
+	public record PlanGuardrailProperties(
+		int cooldownSeconds,
+		int maxRequestsPerWindow,
+		int windowSeconds,
+		int dailyLimit
 	) {
 	}
 

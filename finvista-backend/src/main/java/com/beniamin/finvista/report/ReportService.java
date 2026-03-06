@@ -14,10 +14,13 @@ import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
 import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfWriter;
+import com.itextpdf.kernel.colors.ColorConstants;
+import com.itextpdf.layout.borders.SolidBorder;
 import com.itextpdf.layout.Document;
 import com.itextpdf.layout.element.Cell;
 import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
+import com.itextpdf.layout.properties.TextAlignment;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -100,29 +103,53 @@ public class ReportService {
 			PdfWriter writer = new PdfWriter(output);
 			PdfDocument pdf = new PdfDocument(writer);
 			Document document = new Document(pdf);
-			document.add(new Paragraph("FinVista Report").setFontSize(18));
-			document.add(new Paragraph("Period: " + dateRange.fromDate() + " to " + dateRange.toDate()));
-			document.add(new Paragraph("Summary Currency: " + defaultCurrency));
-			document.add(new Paragraph(" "));
-			document.add(new Paragraph("Income: " + summary.totalIncome()));
-			document.add(new Paragraph("Expense: " + summary.totalExpense()));
-			document.add(new Paragraph("Net: " + summary.netAmount()));
-			document.add(new Paragraph("Savings Rate: " + summary.savingsRate() + "%"));
-			document.add(new Paragraph("Transactions: " + summary.transactionCount()));
+			document.add(
+				new Paragraph("FinVista Financial Report")
+					.setFontSize(20)
+					.setFontColor(ColorConstants.BLUE)
+			);
+			document.add(
+				new Paragraph("Period: " + dateRange.fromDate() + " to " + dateRange.toDate() + "  |  Currency: " + defaultCurrency)
+					.setFontSize(11)
+					.setFontColor(ColorConstants.DARK_GRAY)
+			);
 			document.add(new Paragraph(" "));
 
-			Table table = new Table(new float[]{2, 2, 3, 2, 2});
-			table.addHeaderCell(new Cell().add(new Paragraph("Date")));
-			table.addHeaderCell(new Cell().add(new Paragraph("Type")));
-			table.addHeaderCell(new Cell().add(new Paragraph("Category")));
-			table.addHeaderCell(new Cell().add(new Paragraph("Amount")));
-			table.addHeaderCell(new Cell().add(new Paragraph("Currency")));
+			Table metrics = new Table(new float[]{1, 1, 1, 1, 1}).useAllAvailableWidth();
+			metrics.addCell(metricCell("Income", summary.totalIncome().setScale(2, RoundingMode.HALF_UP).toPlainString()));
+			metrics.addCell(metricCell("Expense", summary.totalExpense().setScale(2, RoundingMode.HALF_UP).toPlainString()));
+			metrics.addCell(metricCell("Net", summary.netAmount().setScale(2, RoundingMode.HALF_UP).toPlainString()));
+			metrics.addCell(metricCell("Savings %", summary.savingsRate().setScale(2, RoundingMode.HALF_UP) + "%"));
+			metrics.addCell(metricCell("Transactions", String.valueOf(summary.transactionCount())));
+			document.add(metrics);
+			document.add(new Paragraph(" "));
+
+			document.add(new Paragraph("Top Categories").setFontSize(14).setFontColor(ColorConstants.DARK_GRAY));
+			Table categories = new Table(new float[]{4, 2}).useAllAvailableWidth();
+			categories.addHeaderCell(headerCell("Category"));
+			categories.addHeaderCell(headerCell("Amount (" + defaultCurrency + ")"));
+			for (ReportCategoryTotal category : summary.totalsByCategory().stream().limit(8).toList()) {
+				categories.addCell(bodyCell(category.category()));
+				categories.addCell(bodyCell(category.amount().setScale(2, RoundingMode.HALF_UP).toPlainString()).setTextAlignment(TextAlignment.RIGHT));
+			}
+			document.add(categories);
+			document.add(new Paragraph(" "));
+
+			document.add(new Paragraph("Transactions").setFontSize(14).setFontColor(ColorConstants.DARK_GRAY));
+			Table table = new Table(new float[]{1.7f, 1.4f, 2.2f, 1.7f, 1.2f, 2.8f}).useAllAvailableWidth();
+			table.addHeaderCell(headerCell("Date"));
+			table.addHeaderCell(headerCell("Type"));
+			table.addHeaderCell(headerCell("Category"));
+			table.addHeaderCell(headerCell("Amount"));
+			table.addHeaderCell(headerCell("Curr."));
+			table.addHeaderCell(headerCell("Description"));
 			for (TransactionEntry tx : transactions) {
-				table.addCell(tx.getTransactionDate().toString());
-				table.addCell(tx.getType().name());
-				table.addCell(valueOrEmpty(tx.getCategory()));
-				table.addCell(tx.getAmount().toString());
-				table.addCell(valueOrEmpty(tx.getCurrency()));
+				table.addCell(bodyCell(tx.getTransactionDate().toString()));
+				table.addCell(bodyCell(tx.getType().name()));
+				table.addCell(bodyCell(valueOrEmpty(tx.getCategory())));
+				table.addCell(bodyCell(tx.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString()).setTextAlignment(TextAlignment.RIGHT));
+				table.addCell(bodyCell(valueOrEmpty(tx.getCurrency())));
+				table.addCell(bodyCell(trimForPdf(valueOrEmpty(tx.getDescription()), 40)));
 			}
 			document.add(table);
 			document.close();
@@ -130,6 +157,38 @@ public class ReportService {
 			throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "PDF_EXPORT_FAILED", "Failed to generate PDF report");
 		}
 		return output.toByteArray();
+	}
+
+	private Cell metricCell(String label, String value) {
+		Paragraph text = new Paragraph(label + "\n" + value)
+			.setFontSize(10)
+			.setTextAlignment(TextAlignment.CENTER);
+		return new Cell()
+			.add(text)
+			.setBorder(new SolidBorder(ColorConstants.LIGHT_GRAY, 1))
+			.setPadding(8);
+	}
+
+	private Cell headerCell(String value) {
+		return new Cell()
+			.add(new Paragraph(value).setFontColor(ColorConstants.WHITE).setFontSize(9))
+			.setBackgroundColor(ColorConstants.BLUE)
+			.setPadding(6)
+			.setBorder(new SolidBorder(ColorConstants.WHITE, 0.5f));
+	}
+
+	private Cell bodyCell(String value) {
+		return new Cell()
+			.add(new Paragraph(value).setFontSize(9))
+			.setPadding(5)
+			.setBorder(new SolidBorder(ColorConstants.LIGHT_GRAY, 0.5f));
+	}
+
+	private String trimForPdf(String value, int maxLen) {
+		if (value == null || value.length() <= maxLen) {
+			return valueOrEmpty(value);
+		}
+		return value.substring(0, maxLen - 3) + "...";
 	}
 
 	private ReportSummaryResponse toSummary(DateRange dateRange, List<TransactionEntry> transactions, String defaultCurrency) {

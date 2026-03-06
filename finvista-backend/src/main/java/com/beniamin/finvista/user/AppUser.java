@@ -2,6 +2,8 @@ package com.beniamin.finvista.user;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -36,6 +38,10 @@ public class AppUser {
 
 	@Column(nullable = false, length = 2)
 	private String language = "en";
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	private UserPlan plan = UserPlan.FREE;
 
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;

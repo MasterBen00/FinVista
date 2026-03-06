@@ -9,6 +9,9 @@ import com.beniamin.finvista.insight.dto.InsightStatusResponse;
 import com.beniamin.finvista.transaction.TransactionEntry;
 import com.beniamin.finvista.transaction.TransactionRepository;
 import com.beniamin.finvista.transaction.TransactionType;
+import com.beniamin.finvista.user.AppUser;
+import com.beniamin.finvista.user.AppUserRepository;
+import com.beniamin.finvista.user.UserPlan;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -17,6 +20,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,12 +38,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class InsightService {
 	private final TransactionRepository transactionRepository;
+	private final AppUserRepository appUserRepository;
 	private final List<AiProviderClient> aiProviderClients;
 	private final AiProperties aiProperties;
 	private final ObjectMapper objectMapper = new ObjectMapper();
 	private final ConcurrentHashMap<UUID, InsightCounterWindow> userInsightBuckets = new ConcurrentHashMap<>();
 	private volatile Instant lastSuccessAt;
 	private volatile String lastError;
+	private volatile String lastProviderUsed;
 
 	@Transactional(readOnly = true)
 	public List<InsightItemResponse> generateInsights(Authentication authentication, Integer days) {
@@ -47,8 +53,10 @@ public class InsightService {
 		if (effectiveDays < 30 || effectiveDays > 90) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "days must be between 30 and 90");
 		}
-		UUID userId = requirePrincipal(authentication).id();
-		enforceGuardrails(userId);
+		AppUser user = loadUser(authentication);
+		UUID userId = user.getId();
+		UserPlan plan = effectivePlan(user);
+		enforceGuardrails(userId, plan);
 		LocalDate toDate = LocalDate.now(ZoneOffset.UTC);
 		LocalDate fromDate = toDate.minusDays(effectiveDays - 1L);
 
@@ -64,22 +72,36 @@ public class InsightService {
 		}
 
 		String prompt = buildPrompt(transactions, fromDate, toDate);
-		String provider = aiProperties.provider() == null ? "groq" : aiProperties.provider();
-		AiProviderClient client = aiProviderClients.stream()
-			.filter(item -> item.supports(provider))
-			.findFirst()
-			.orElseThrow(() -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_PROVIDER_NOT_SUPPORTED", "Unsupported AI provider: " + provider));
+		List<String> orderedProviders = resolveProviderOrder();
+		String raw = null;
+		List<String> errors = new ArrayList<>();
+		for (String provider : orderedProviders) {
+			AiProviderClient client = aiProviderClients.stream()
+				.filter(item -> item.supports(provider))
+				.findFirst()
+				.orElse(null);
+			if (client == null) {
+				errors.add(provider + ":unsupported");
+				continue;
+			}
+			try {
+				raw = client.generate(prompt);
+				lastProviderUsed = provider;
+				break;
+			} catch (ApiException ex) {
+				errors.add(provider + ":" + ex.code());
+			} catch (Exception ex) {
+				log.warn("AI generation failed on provider {}", provider, ex);
+				errors.add(provider + ":runtime_error");
+			}
+		}
 
-		String raw;
-		try {
-			raw = client.generate(prompt);
-		} catch (ApiException ex) {
-			lastError = ex.getMessage();
-			throw ex;
-		} catch (Exception ex) {
-			log.warn("AI generation failed", ex);
-			lastError = ex.getMessage();
-			throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_GENERATION_FAILED", "Failed to generate insights");
+		if (raw == null) {
+			String aggregated = errors.isEmpty()
+				? "No AI provider available"
+				: "All AI providers failed: " + String.join(", ", errors);
+			lastError = aggregated;
+			throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_GENERATION_FAILED", aggregated);
 		}
 
 		List<InsightItemResponse> parsed = parseInsights(raw);
@@ -97,19 +119,26 @@ public class InsightService {
 	}
 
 	@Transactional(readOnly = true)
-	public InsightStatusResponse status() {
-		String provider = configuredProvider();
-		boolean supported = aiProviderClients.stream().anyMatch(item -> item.supports(provider));
+	public InsightStatusResponse status(Authentication authentication) {
+		AppUser user = loadUser(authentication);
+		UserPlan plan = effectivePlan(user);
+		String configuredProvider = configuredProvider();
+		List<String> failoverOrder = resolveProviderOrder();
+		boolean supported = aiProviderClients.stream().anyMatch(item -> item.supports(configuredProvider));
 		boolean healthy = supported && (lastError == null || lastError.isBlank());
 		return new InsightStatusResponse(
-			provider,
+			configuredProvider,
+			lastProviderUsed == null ? configuredProvider : lastProviderUsed,
+			failoverOrder,
 			supported,
 			healthy,
+			plan.name(),
 			lastSuccessAt,
 			lastError,
-			cooldownSeconds(),
-			maxRequestsPerWindow(),
-			windowSeconds()
+			cooldownSeconds(plan),
+			maxRequestsPerWindow(plan),
+			windowSeconds(plan),
+			dailyLimit(plan)
 		);
 	}
 
@@ -232,14 +261,16 @@ public class InsightService {
 		return principal;
 	}
 
-	private void enforceGuardrails(UUID userId) {
+	private void enforceGuardrails(UUID userId, UserPlan plan) {
 		long now = Instant.now().getEpochSecond();
-		long window = windowSeconds();
-		int maxRequests = maxRequestsPerWindow();
-		int cooldown = cooldownSeconds();
+		long window = windowSeconds(plan);
+		int maxRequests = maxRequestsPerWindow(plan);
+		int cooldown = cooldownSeconds(plan);
+		long dayWindow = 86_400L;
+		int maxDailyRequests = dailyLimit(plan);
 		InsightCounterWindow counterWindow = userInsightBuckets.computeIfAbsent(
 			userId,
-			ignored -> new InsightCounterWindow(now, new AtomicInteger(0), 0)
+			ignored -> new InsightCounterWindow(now, new AtomicInteger(0), 0, now, new AtomicInteger(0))
 		);
 
 		synchronized (counterWindow) {
@@ -255,12 +286,24 @@ public class InsightService {
 				counterWindow.windowStart = now;
 				counterWindow.counter.set(0);
 			}
+			if (now - counterWindow.dayStart >= dayWindow) {
+				counterWindow.dayStart = now;
+				counterWindow.dayCounter.set(0);
+			}
 			int count = counterWindow.counter.incrementAndGet();
 			if (count > maxRequests) {
 				throw new ApiException(
 					HttpStatus.TOO_MANY_REQUESTS,
 					"INSIGHT_RATE_LIMITED",
 					"Insight request limit reached. Try again in the next window."
+				);
+			}
+			int dayCount = counterWindow.dayCounter.incrementAndGet();
+			if (dayCount > maxDailyRequests) {
+				throw new ApiException(
+					HttpStatus.TOO_MANY_REQUESTS,
+					"INSIGHT_DAILY_LIMIT",
+					"Daily insight quota reached for plan " + plan.name() + "."
 				);
 			}
 			counterWindow.lastRequestAt = now;
@@ -271,36 +314,102 @@ public class InsightService {
 		return aiProperties.provider() == null ? "groq" : aiProperties.provider().trim().toLowerCase();
 	}
 
-	private int cooldownSeconds() {
+	private int cooldownSeconds(UserPlan plan) {
+		int planValue = plan == UserPlan.PRO
+			? safeValue(aiProperties.guardrail() == null || aiProperties.guardrail().pro() == null ? 0 : aiProperties.guardrail().pro().cooldownSeconds())
+			: safeValue(aiProperties.guardrail() == null || aiProperties.guardrail().free() == null ? 0 : aiProperties.guardrail().free().cooldownSeconds());
+		if (planValue > 0) {
+			return planValue;
+		}
 		if (aiProperties.guardrail() == null || aiProperties.guardrail().cooldownSeconds() <= 0) {
 			return 30;
 		}
 		return aiProperties.guardrail().cooldownSeconds();
 	}
 
-	private int maxRequestsPerWindow() {
+	private int maxRequestsPerWindow(UserPlan plan) {
+		int planValue = plan == UserPlan.PRO
+			? safeValue(aiProperties.guardrail() == null || aiProperties.guardrail().pro() == null ? 0 : aiProperties.guardrail().pro().maxRequestsPerWindow())
+			: safeValue(aiProperties.guardrail() == null || aiProperties.guardrail().free() == null ? 0 : aiProperties.guardrail().free().maxRequestsPerWindow());
+		if (planValue > 0) {
+			return planValue;
+		}
 		if (aiProperties.guardrail() == null || aiProperties.guardrail().maxRequestsPerWindow() <= 0) {
 			return 8;
 		}
 		return aiProperties.guardrail().maxRequestsPerWindow();
 	}
 
-	private int windowSeconds() {
+	private int windowSeconds(UserPlan plan) {
+		int planValue = plan == UserPlan.PRO
+			? safeValue(aiProperties.guardrail() == null || aiProperties.guardrail().pro() == null ? 0 : aiProperties.guardrail().pro().windowSeconds())
+			: safeValue(aiProperties.guardrail() == null || aiProperties.guardrail().free() == null ? 0 : aiProperties.guardrail().free().windowSeconds());
+		if (planValue > 0) {
+			return planValue;
+		}
 		if (aiProperties.guardrail() == null || aiProperties.guardrail().windowSeconds() <= 0) {
 			return 3600;
 		}
 		return aiProperties.guardrail().windowSeconds();
 	}
 
+	private int dailyLimit(UserPlan plan) {
+		int planValue = plan == UserPlan.PRO
+			? safeValue(aiProperties.guardrail() == null || aiProperties.guardrail().pro() == null ? 0 : aiProperties.guardrail().pro().dailyLimit())
+			: safeValue(aiProperties.guardrail() == null || aiProperties.guardrail().free() == null ? 0 : aiProperties.guardrail().free().dailyLimit());
+		if (planValue > 0) {
+			return planValue;
+		}
+		if (aiProperties.guardrail() == null || aiProperties.guardrail().dailyLimit() <= 0) {
+			return 25;
+		}
+		return aiProperties.guardrail().dailyLimit();
+	}
+
+	private int safeValue(int value) {
+		return Math.max(0, value);
+	}
+
+	private List<String> resolveProviderOrder() {
+		LinkedHashSet<String> order = new LinkedHashSet<>();
+		order.add(configuredProvider());
+		if (aiProperties.failoverOrder() != null && !aiProperties.failoverOrder().isBlank()) {
+			for (String item : aiProperties.failoverOrder().split(",")) {
+				String normalized = item == null ? "" : item.trim().toLowerCase();
+				if (!normalized.isBlank()) {
+					order.add(normalized);
+				}
+			}
+		}
+		if (order.isEmpty()) {
+			order.add("groq");
+		}
+		return order.stream().toList();
+	}
+
+	private AppUser loadUser(Authentication authentication) {
+		UUID userId = requirePrincipal(authentication).id();
+		return appUserRepository.findById(userId)
+			.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated"));
+	}
+
+	private UserPlan effectivePlan(AppUser user) {
+		return user.getPlan() == null ? UserPlan.FREE : user.getPlan();
+	}
+
 	private static final class InsightCounterWindow {
 		private volatile long windowStart;
 		private final AtomicInteger counter;
 		private volatile long lastRequestAt;
+		private volatile long dayStart;
+		private final AtomicInteger dayCounter;
 
-		private InsightCounterWindow(long windowStart, AtomicInteger counter, long lastRequestAt) {
+		private InsightCounterWindow(long windowStart, AtomicInteger counter, long lastRequestAt, long dayStart, AtomicInteger dayCounter) {
 			this.windowStart = windowStart;
 			this.counter = counter;
 			this.lastRequestAt = lastRequestAt;
+			this.dayStart = dayStart;
+			this.dayCounter = dayCounter;
 		}
 	}
 }

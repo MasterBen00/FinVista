@@ -6,8 +6,10 @@ Auth model:
 
 - JWT access token cookie: `finvista_access_token` (httpOnly)
 - JWT refresh token cookie: `finvista_refresh_token` (httpOnly)
+- CSRF cookie: `XSRF-TOKEN` (readable by browser JS)
 - Token cookies are set by backend on login/register/refresh.
 - Most endpoints require authentication via cookie-based JWT.
+- For unsafe methods (`POST`, `PUT`, `PATCH`, `DELETE`), send header `X-XSRF-TOKEN` with the value from `XSRF-TOKEN` cookie.
 
 Standard error format (`application/problem+json`):
 
@@ -21,6 +23,10 @@ Standard error format (`application/problem+json`):
 ## Public Endpoints
 
 ### Auth
+
+- `GET /api/auth/csrf`
+  - returns CSRF token metadata and sets `XSRF-TOKEN` cookie
+  - use this before first unsafe request if token cookie is missing
 
 - `POST /api/auth/register`
   - body: `{ fullName, email, password }`
@@ -38,6 +44,9 @@ Standard error format (`application/problem+json`):
   - body optional: `{ refreshToken }`
   - if body missing, uses refresh cookie
   - returns: `AuthResponse`
+  - security behavior:
+    - refresh token rotation is enforced
+    - reuse of an already-rotated refresh token triggers `REFRESH_TOKEN_REUSED` and revokes active sessions for that user
 
 - `POST /api/auth/password-reset/request`
   - body: `{ email }`
@@ -169,17 +178,26 @@ Auth rate limit (IP + path bucket):
   - guardrails per user:
     - cooldown seconds
     - max requests per time window
+    - daily quota
+    - quota is plan-aware (`FREE` vs `PRO`)
+  - provider strategy:
+    - tries configured provider first
+    - then failover providers in configured order until one succeeds
 
 - `GET /api/insights/status`
   - returns:
-    - `provider`
+    - `configuredProvider`
+    - `activeProvider`
+    - `failoverOrder`
     - `supported`
     - `healthy`
+    - `plan`
     - `lastSuccessAt`
     - `lastError`
     - `cooldownSeconds`
     - `maxRequestsPerWindow`
     - `windowSeconds`
+    - `dailyLimit`
 
 ### Currency Sync Observability
 
@@ -203,12 +221,16 @@ Auth rate limit (IP + path bucket):
 
 - AI:
   - `app.ai.provider` (`groq|openai|gemini|ollama`)
+  - `app.ai.failover-order` (comma-separated provider chain)
   - `app.ai.*.base-url`
   - `app.ai.*.api-key`
   - `app.ai.*.model`
   - `app.ai.guardrail.cooldown-seconds`
   - `app.ai.guardrail.max-requests-per-window`
   - `app.ai.guardrail.window-seconds`
+  - `app.ai.guardrail.daily-limit`
+  - `app.ai.guardrail.free.*`
+  - `app.ai.guardrail.pro.*`
 
 - Currency:
   - `app.currency.enabled`
@@ -217,4 +239,3 @@ Auth rate limit (IP + path bucket):
   - `app.currency.base-currency`
   - `app.currency.sync-cron`
   - `app.currency.timeout-seconds`
-

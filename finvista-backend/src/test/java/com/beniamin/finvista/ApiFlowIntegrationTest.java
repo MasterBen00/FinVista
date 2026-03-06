@@ -15,9 +15,12 @@ class ApiFlowIntegrationTest {
 	@Test
 	void registerCreateTransactionAndReadDashboardAndReports() {
 		WebTestClient client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+		HttpCookie csrfCookie = fetchCsrfCookie(client);
 
 		WebTestClient.ResponseSpec register = client.post()
 			.uri("/api/auth/register")
+			.cookie(csrfCookie.getName(), csrfCookie.getValue())
+			.header("X-XSRF-TOKEN", csrfCookie.getValue())
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue("""
 				{"fullName":"Flow User","email":"flow@example.com","password":"Password123!"}
@@ -30,6 +33,8 @@ class ApiFlowIntegrationTest {
 		client.post()
 			.uri("/api/transactions")
 			.cookie(accessCookie.getName(), accessCookie.getValue())
+			.cookie(csrfCookie.getName(), csrfCookie.getValue())
+			.header("X-XSRF-TOKEN", csrfCookie.getValue())
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue("""
 				{
@@ -69,5 +74,13 @@ class ApiFlowIntegrationTest {
 			throw new IllegalStateException("Cookie not found or blank: " + cookieName);
 		}
 		return cookie;
+	}
+
+	private HttpCookie fetchCsrfCookie(WebTestClient client) {
+		WebTestClient.ResponseSpec csrf = client.get()
+			.uri("/api/auth/csrf")
+			.exchange()
+			.expectStatus().isOk();
+		return cookie(csrf, "XSRF-TOKEN");
 	}
 }

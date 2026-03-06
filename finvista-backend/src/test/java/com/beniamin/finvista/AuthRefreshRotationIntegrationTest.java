@@ -3,6 +3,7 @@ package com.beniamin.finvista;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpCookie;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -14,9 +15,12 @@ class AuthRefreshRotationIntegrationTest {
 	@Test
 	void refreshTokenIsRotatedAndOldTokenIsRejected() {
 		WebTestClient client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+		HttpCookie csrfCookie = fetchCsrfCookie(client);
 
 		WebTestClient.ResponseSpec register = client.post()
 			.uri("/api/auth/register")
+			.cookie(csrfCookie.getName(), csrfCookie.getValue())
+			.header("X-XSRF-TOKEN", csrfCookie.getValue())
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue("""
 				{"fullName":"Test User","email":"rotation@example.com","password":"Password123!"}
@@ -28,6 +32,8 @@ class AuthRefreshRotationIntegrationTest {
 
 		client.post()
 			.uri("/api/auth/refresh")
+			.cookie(csrfCookie.getName(), csrfCookie.getValue())
+			.header("X-XSRF-TOKEN", csrfCookie.getValue())
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue("""
 				{"refreshToken":"%s"}
@@ -37,6 +43,8 @@ class AuthRefreshRotationIntegrationTest {
 
 		client.post()
 			.uri("/api/auth/refresh")
+			.cookie(csrfCookie.getName(), csrfCookie.getValue())
+			.header("X-XSRF-TOKEN", csrfCookie.getValue())
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue("""
 				{"refreshToken":"%s"}
@@ -44,7 +52,7 @@ class AuthRefreshRotationIntegrationTest {
 			.exchange()
 			.expectStatus().isUnauthorized()
 			.expectBody()
-			.jsonPath("$.code").isEqualTo("INVALID_TOKEN");
+			.jsonPath("$.code").isEqualTo("REFRESH_TOKEN_REUSED");
 	}
 
 	private String cookieValue(WebTestClient.ResponseSpec responseSpec, String cookieName) {
@@ -53,5 +61,17 @@ class AuthRefreshRotationIntegrationTest {
 			throw new IllegalStateException("Cookie not found or blank: " + cookieName);
 		}
 		return value;
+	}
+
+	private HttpCookie fetchCsrfCookie(WebTestClient client) {
+		WebTestClient.ResponseSpec csrf = client.get()
+			.uri("/api/auth/csrf")
+			.exchange()
+			.expectStatus().isOk();
+		HttpCookie cookie = csrf.returnResult(String.class).getResponseCookies().getFirst("XSRF-TOKEN");
+		if (cookie == null || cookie.getValue() == null || cookie.getValue().isBlank()) {
+			throw new IllegalStateException("Cookie not found or blank: XSRF-TOKEN");
+		}
+		return cookie;
 	}
 }

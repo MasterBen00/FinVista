@@ -9,6 +9,7 @@ public record UserProfileResponse(
 	String fullName,
 	String defaultCurrency,
 	String language,
+	String plan,
 	Instant createdAt
 ) {
 }

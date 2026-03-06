@@ -1,15 +1,20 @@
 package com.beniamin.finvista.insight.dto;
 
 import java.time.Instant;
+import java.util.List;
 
 public record InsightStatusResponse(
-	String provider,
+	String configuredProvider,
+	String activeProvider,
+	List<String> failoverOrder,
 	boolean supported,
 	boolean healthy,
+	String plan,
 	Instant lastSuccessAt,
 	String lastError,
 	int cooldownSeconds,
 	int maxRequestsPerWindow,
-	int windowSeconds
+	int windowSeconds,
+	int dailyLimit
 ) {
 }

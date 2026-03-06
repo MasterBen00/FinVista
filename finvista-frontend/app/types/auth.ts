@@ -4,6 +4,7 @@ export interface UserProfile {
   fullName: string
   defaultCurrency: string
   language: 'en' | 'bn'
+  plan: 'FREE' | 'PRO'
   createdAt: string
 }
 

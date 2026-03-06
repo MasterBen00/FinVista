@@ -10,7 +10,12 @@ Status: Implemented
 
 - Register, login, logout
 - Cookie-based JWT auth (access + refresh)
+- CSRF protection for unsafe HTTP methods (`XSRF-TOKEN` + `X-XSRF-TOKEN`)
+- CSRF bootstrap endpoint: `GET /api/auth/csrf`
 - Refresh flow with server-side refresh session table
+- Refresh token replay detection:
+  - rotated token reuse revokes active sessions
+  - returns `REFRESH_TOKEN_REUSED`
 - `GET /api/auth/me`
 - Profile update (`fullName`, `defaultCurrency`, `language`)
 - Password reset request endpoint (stub message flow)
@@ -68,7 +73,9 @@ Status: Implemented
   - Ollama
 - Hardening:
   - status endpoint
-  - cooldown + rate cap guardrails
+  - provider failover chain (configured provider then fallback providers)
+  - cooldown + window cap + daily cap guardrails
+  - plan-aware quotas (`FREE` and `PRO`)
   - last success / last error visibility
 
 ### 6. Reports
@@ -77,7 +84,10 @@ Status: Implemented
 
 - Summary endpoint with month/year or custom date range
 - CSV export
-- PDF export
+- PDF export with polished layout:
+  - summary metric cards
+  - top categories section
+  - improved transaction table styling
 - Reports page visual polish:
   - income/expense trend chart
   - category pie chart
@@ -96,12 +106,15 @@ Status: Implemented
 
 ### 8. UI/UX baseline
 
-Status: Implemented (base)
+Status: Implemented
 
 - Responsive Nuxt UI pages
 - Light/dark/system theme toggle
 - Loading states and toast-based error/success feedback
 - Frontend validations for login/register and transactions
+- PWA install support (manifest + service worker registration)
+- Offline state indicator in header
+- Install button shown when browser emits install prompt
 - Hidden debug page for operational status
 
 ## Phase 2 (Not Implemented Yet)
@@ -114,4 +127,3 @@ Status: Implemented (base)
 - Family sharing
 - bKash/Nagad templates
 - Notifications
-

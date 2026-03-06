@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -74,16 +75,21 @@ public class AuthService {
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 			}
 			UUID tokenId = jwtService.tokenId(claims);
+			UUID userId = jwtService.userId(claims);
 			if (tokenId == null) {
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 			}
-			RefreshTokenSession session = refreshTokenSessionRepository.findByIdAndRevokedAtIsNull(tokenId)
+			RefreshTokenSession session = refreshTokenSessionRepository.findById(tokenId)
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token"));
-			if (!session.getUser().getId().equals(jwtService.userId(claims))) {
+			if (userId == null || !session.getUser().getId().equals(userId)) {
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 			}
-			if (!session.getTokenHash().equals(hashToken(refreshToken))) {
+			String tokenHash = hashToken(refreshToken);
+			if (!session.getTokenHash().equals(tokenHash)) {
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
+			}
+			if (session.getRevokedAt() != null) {
+				handleRefreshTokenReplay(session);
 			}
 			if (session.getExpiresAt().isBefore(Instant.now())) {
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Refresh token expired");
@@ -94,6 +100,23 @@ public class AuthService {
 		} catch (JwtException ex) {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 		}
+	}
+
+	private void handleRefreshTokenReplay(RefreshTokenSession session) {
+		revokeAllUserSessions(session.getUser().getId());
+		throw new ApiException(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_REUSED", "Refresh token reuse detected. Please login again.");
+	}
+
+	private void revokeAllUserSessions(UUID userId) {
+		List<RefreshTokenSession> activeSessions = refreshTokenSessionRepository.findByUser_IdAndRevokedAtIsNull(userId);
+		if (activeSessions.isEmpty()) {
+			return;
+		}
+		Instant revokedAt = Instant.now();
+		for (RefreshTokenSession activeSession : activeSessions) {
+			activeSession.setRevokedAt(revokedAt);
+		}
+		refreshTokenSessionRepository.saveAll(activeSessions);
 	}
 
 	@Transactional(readOnly = true)

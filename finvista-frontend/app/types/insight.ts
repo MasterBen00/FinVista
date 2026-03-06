@@ -6,12 +6,16 @@ export interface InsightItem {
 }
 
 export interface InsightStatus {
-  provider: string
+  configuredProvider: string
+  activeProvider: string
+  failoverOrder: string[]
   supported: boolean
   healthy: boolean
+  plan: 'FREE' | 'PRO'
   lastSuccessAt: string | null
   lastError: string | null
   cooldownSeconds: number
   maxRequestsPerWindow: number
   windowSeconds: number
+  dailyLimit: number
 }

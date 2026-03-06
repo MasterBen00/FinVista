@@ -26,7 +26,7 @@ public class InsightController {
 	}
 
 	@GetMapping("/status")
-	public ResponseEntity<InsightStatusResponse> status() {
-		return ResponseEntity.ok(insightService.status());
+	public ResponseEntity<InsightStatusResponse> status(Authentication authentication) {
+		return ResponseEntity.ok(insightService.status(authentication));
 	}
 }

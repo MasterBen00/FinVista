@@ -9,4 +9,6 @@ public interface EmailDeliveryRepository extends JpaRepository<EmailDelivery, UU
 	Optional<EmailDelivery> findByProviderAndProviderMessageId(String provider, String providerMessageId);
 
 	long deleteByCreatedAtBefore(Instant cutoff);
+
+	long countByStatus(EmailDeliveryStatus status);
 }

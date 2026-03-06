@@ -7,6 +7,7 @@ import com.beniamin.finvista.auth.dto.UserProfileResponse;
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.billing.dto.CheckoutSessionResponse;
 import com.beniamin.finvista.billing.dto.CreateCheckoutSessionRequest;
+import com.beniamin.finvista.billing.dto.PricingPlanResponse;
 import com.beniamin.finvista.common.ApiException;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
@@ -41,6 +42,32 @@ public class BillingService {
 	public UserProfileResponse currentPlan(Authentication authentication) {
 		AppUser user = planAccessService.requireUser(authentication);
 		return userMapper.toProfileResponse(user);
+	}
+
+	@Transactional(readOnly = true)
+	public List<PricingPlanResponse> pricingPlans() {
+		return List.of(
+			new PricingPlanResponse(
+				"FREE",
+				BigDecimal.ZERO,
+				configuredCurrency(),
+				List.of(
+					"Transaction tracking and categories",
+					"Dashboard and monthly reports",
+					"Basic notifications and CSV import"
+				)
+			),
+			new PricingPlanResponse(
+				"PRO",
+				proPrice(),
+				configuredCurrency(),
+				List.of(
+					"AI insights and advanced report exports",
+					"Family sharing and household controls",
+					"Higher quotas and premium analytics"
+				)
+			)
+		);
 	}
 
 	@Transactional

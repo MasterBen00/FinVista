@@ -43,6 +43,10 @@ public class AppUser {
 	@Column(nullable = false, length = 20)
 	private UserPlan plan = UserPlan.FREE;
 
+	@Enumerated(EnumType.STRING)
+	@Column(name = "role", nullable = false, length = 20)
+	private UserRole role = UserRole.USER;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 

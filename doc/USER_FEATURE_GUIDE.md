@@ -207,3 +207,33 @@ How users use it:
 - Install app from browser prompt.
 - Open it from home screen.
 - See offline indicator when connection is down.
+
+## 17) Pricing Page
+
+What this feature is:
+
+- A clear page that shows FREE vs PRO and monthly cost.
+
+How users use it:
+
+- Open the `Pricing` page from top navigation.
+- Compare plan highlights side-by-side.
+- If not logged in, click `Get Started Free` to register.
+- If logged in, click `Upgrade to Pro` to start upgrade flow.
+
+## 18) Admin Dashboard
+
+What this feature is:
+
+- Internal business operations panel for monitoring and controlling the app.
+
+How users use it:
+
+- Open the `Admin` page (authenticated user with valid admin key).
+- Login with an account that has `ADMIN` role and load:
+  - business overview metrics
+  - user list search
+  - audit logs
+  - email delivery logs
+  - runtime config snapshot
+- Manage per-user plan/feature overrides from plan override section.

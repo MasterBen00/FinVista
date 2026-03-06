@@ -11,6 +11,7 @@ This folder is the source of truth for what has been implemented so far.
 - `USER_FEATURE_GUIDE.md`: end-user explanation of every feature and how to use it
 - `FRONTEND_ROUTES.md`: Nuxt pages, guards, and main UI behavior
 - `CURRENCY_SYNC.md`: exchange-rate sync setup and behavior
+- `ADMIN_SETUP.md`: how to grant admin role and verify admin access
 - `PHASE2_FEATURES.md`: Phase 2 module map (budgets, goals, recurring, households, import, notifications)
 - `DOCUMENTATION_WORKFLOW.md`: rule for documenting every new feature/change
 

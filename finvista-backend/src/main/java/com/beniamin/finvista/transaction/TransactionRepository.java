@@ -88,4 +88,6 @@ public interface TransactionRepository extends JpaRepository<TransactionEntry, U
 		LocalDate fromDate,
 		LocalDate toDate
 	);
+
+	long countByTransactionDateBetween(LocalDate fromDate, LocalDate toDate);
 }

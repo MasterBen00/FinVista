@@ -110,11 +110,9 @@ public class PlanPolicyService {
 		}
 	}
 
-	public void validateAdminKey(String providedKey) {
-		String key = normalize(planPolicyProperties.adminKey());
-		if (key == null || !key.equals(normalize(providedKey))) {
-			throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Invalid admin key");
-		}
+	public String actorEmail(Authentication authentication) {
+		AppUser user = requireUser(authentication);
+		return user.getEmail();
 	}
 
 	private AppUser requireUser(Authentication authentication) {
@@ -137,14 +135,6 @@ public class PlanPolicyService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Email is required");
 		}
 		return email.trim().toLowerCase(Locale.ROOT);
-	}
-
-	private String normalize(String value) {
-		if (value == null) {
-			return null;
-		}
-		String trimmed = value.trim();
-		return trimmed.isBlank() ? null : trimmed;
 	}
 
 	public record EffectivePolicy(

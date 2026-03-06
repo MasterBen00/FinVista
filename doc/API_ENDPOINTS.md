@@ -227,6 +227,10 @@ Auth rate limit (IP + path bucket):
 
 ### Billing / Plan
 
+- `GET /api/billing/pricing`
+  - public endpoint
+  - returns available plans and monthly price data for UI pricing page
+
 - `GET /api/billing/plan`
   - returns current user profile with plan (`FREE` or `PRO`)
 
@@ -413,12 +417,32 @@ Auth rate limit (IP + path bucket):
 
 ### Admin Plan Policy
 
+- `GET /api/admin/overview`
+  - requires authenticated user with `ADMIN` role
+  - returns business KPI snapshot (users, plans, households, monthly transactions, email failures)
+
+- `GET /api/admin/users?search=&page=0&size=10`
+  - requires authenticated user with `ADMIN` role
+  - returns paged user list for admin management
+
+- `GET /api/admin/audit-logs?page=0&size=10`
+  - requires authenticated user with `ADMIN` role
+  - returns paged audit log feed
+
+- `GET /api/admin/email-deliveries?page=0&size=10`
+  - requires authenticated user with `ADMIN` role
+  - returns paged outbound email delivery records
+
+- `GET /api/admin/runtime-config`
+  - requires authenticated user with `ADMIN` role
+  - returns runtime config snapshot (billing, mail, rate-limit settings)
+
 - `GET /api/admin/plan-policy?email=user@example.com`
-  - headers: `X-Admin-Key`
+  - requires authenticated user with `ADMIN` role
   - returns effective plan policy for user (after overrides)
 
 - `PUT /api/admin/plan-policy`
-  - headers: `X-Admin-Key`, optional `X-Admin-Email`
+  - requires authenticated user with `ADMIN` role
   - body: `{ email, planOverride, aiInsightsEnabled, advancedReportsEnabled, familySharingEnabled, aiDailyLimit, clearOverride }`
   - upserts or clears per-user policy override
 
@@ -443,6 +467,7 @@ Auth rate limit (IP + path bucket):
 
 - Security/JWT:
   - `app.security.allowed-origins`
+  - `app.security.allowed-origin-patterns`
   - `app.security.jwt.access-token-minutes`
   - `app.security.jwt.refresh-token-days`
   - `app.security.jwt.secret`
@@ -482,9 +507,11 @@ Auth rate limit (IP + path bucket):
   - `app.mail.sendgrid.api-key`
 
 - Plan Policy:
-  - `app.plan.admin-key`
   - `app.plan.free.*`
   - `app.plan.pro.*`
+
+- Admin:
+  - `app.admin.bootstrap-emails`
 
 - Ops:
   - `app.ops.retention-cron`

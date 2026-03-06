@@ -24,20 +24,15 @@ export interface AdminPlanOverridePayload {
 export const usePlanAdminApi = () => {
   const { apiFetch } = useApi()
 
-  const getPolicy = (email: string, adminKey: string) =>
+  const getPolicy = (email: string) =>
     apiFetch<AdminPlanPolicy>('/api/admin/plan-policy', {
-      query: { email },
-      headers: { 'X-Admin-Key': adminKey }
+      query: { email }
     })
 
-  const updatePolicy = (payload: AdminPlanOverridePayload, adminKey: string, adminEmail: string) =>
+  const updatePolicy = (payload: AdminPlanOverridePayload) =>
     apiFetch<AdminPlanPolicy>('/api/admin/plan-policy', {
       method: 'PUT',
-      body: payload,
-      headers: {
-        'X-Admin-Key': adminKey,
-        'X-Admin-Email': adminEmail
-      }
+      body: payload
     })
 
   return { getPolicy, updatePolicy }

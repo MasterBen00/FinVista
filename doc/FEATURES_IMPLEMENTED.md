@@ -120,7 +120,20 @@ Status: Implemented
 - UI plan gates + upgrade call-to-action on locked pages
 - Checkout-session based upgrade flow with webhook reconciliation
 - Mock provider simulation endpoint for local dev
+- Public pricing plans endpoint for FREE vs PRO comparison
+- Dedicated pricing page in frontend
 - Admin per-user plan override API (protected by admin key)
+
+### 10. Admin Business Dashboard
+
+Status: Implemented
+
+- Admin overview KPI endpoint
+- Admin users search/list endpoint
+- Admin audit logs endpoint
+- Admin email deliveries endpoint
+- Admin runtime config snapshot endpoint
+- Frontend admin page gated by authenticated `ADMIN` role with plan override controls
 
 ## Phase 2
 
@@ -194,7 +207,7 @@ Status: Implemented
 - Email preferences per event type (budget/goal/recurring/system)
 - Delivery tracking with webhook status updates (`SENT`, `DELIVERED`, `BOUNCED`, `FAILED`)
 
-### 10. Security/Ops Hardening
+### 11. Security/Ops Hardening
 
 Status: Implemented
 

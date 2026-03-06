@@ -30,6 +30,10 @@ Frontend base (local): `http://localhost:3000`
   - AI insights (manual load button)
   - AI provider health badge
   - Pro gate + checkout-based upgrade CTA when insights are locked
+- `/pricing`
+  - Public FREE vs PRO comparison page
+  - Shows monthly price and plan highlights
+  - Supports upgrade CTA for authenticated users
 - `/transactions` (protected)
   - List + filters + pagination
   - Create/update/delete transaction form
@@ -71,6 +75,11 @@ Frontend base (local): `http://localhost:3000`
   - Chart visualizations (category + income/expense)
   - Explicit summary currency label
   - Pro gate for custom range and exports
+- `/admin` (protected)
+  - Admin dashboard for business operations
+  - Requires authenticated user with `ADMIN` role
+  - Overview KPIs, users, audit logs, email delivery logs, runtime config
+  - Plan policy override section for per-user controls
 - `/profile` (protected)
   - Update profile fields and default currency dropdown
   - Language selection (`en`, `bn`)

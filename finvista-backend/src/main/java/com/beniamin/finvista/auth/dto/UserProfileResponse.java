@@ -10,6 +10,7 @@ public record UserProfileResponse(
 	String defaultCurrency,
 	String language,
 	String plan,
+	String role,
 	Instant createdAt
 ) {
 }

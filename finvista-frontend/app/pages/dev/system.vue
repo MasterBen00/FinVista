@@ -3,7 +3,7 @@ import type { InsightStatus } from '~/types/insight'
 import type { CurrencySyncStatus, RetentionStatus } from '~/types/system'
 import type { AdminPlanPolicy } from '~/composables/usePlanAdminApi'
 
-definePageMeta({ middleware: ['auth'] })
+definePageMeta({ middleware: ['auth', 'admin'] })
 
 const toast = useToast()
 const authStore = useAuthStore()
@@ -19,8 +19,6 @@ const retentionStatus = ref<RetentionStatus | null>(null)
 const policy = ref<AdminPlanPolicy | null>(null)
 
 const admin = reactive({
-  key: '',
-  email: '',
   targetEmail: '',
   planOverride: 'PRO' as 'FREE' | 'PRO',
   aiInsightsEnabled: true,
@@ -49,19 +47,19 @@ const loadStatus = async () => {
 }
 
 const loadPolicy = async () => {
-  if (!admin.key.trim() || !admin.targetEmail.trim()) return
+  if (!admin.targetEmail.trim()) return
   planLoading.value = true
   try {
-    policy.value = await getPolicy(admin.targetEmail.trim(), admin.key.trim())
+    policy.value = await getPolicy(admin.targetEmail.trim())
   } catch (error: any) {
-    toast.add({ title: 'Failed to load plan policy', description: error?.message || 'Check admin key/email', color: 'error' })
+    toast.add({ title: 'Failed to load plan policy', description: error?.message || 'Check target email', color: 'error' })
   } finally {
     planLoading.value = false
   }
 }
 
 const savePolicy = async () => {
-  if (!admin.key.trim() || !admin.targetEmail.trim()) return
+  if (!admin.targetEmail.trim()) return
   planLoading.value = true
   try {
     policy.value = await updatePolicy({
@@ -72,7 +70,7 @@ const savePolicy = async () => {
       familySharingEnabled: admin.clearOverride ? null : admin.familySharingEnabled,
       aiDailyLimit: admin.clearOverride ? null : Number(admin.aiDailyLimit),
       clearOverride: admin.clearOverride
-    }, admin.key.trim(), admin.email.trim() || authStore.user?.email || 'admin@local')
+    })
     toast.add({ title: 'Plan override saved' })
   } catch (error: any) {
     toast.add({ title: 'Failed to save plan override', description: error?.message || 'Try again', color: 'error' })
@@ -135,9 +133,7 @@ await Promise.all([authStore.fetchMe(), loadStatus()])
 
     <UCard>
       <template #header><h2 class="text-lg font-semibold">Admin Plan Override</h2></template>
-      <div class="grid gap-3 md:grid-cols-3">
-        <UInput v-model="admin.key" type="password" placeholder="X-Admin-Key" />
-        <UInput v-model="admin.email" placeholder="Admin email (optional)" />
+      <div class="grid gap-3 md:grid-cols-1">
         <UInput v-model="admin.targetEmail" placeholder="Target user email" />
       </div>
 

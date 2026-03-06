@@ -131,10 +131,10 @@ const navGroups = [
 
 <template>
   <div class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-    <header class="border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+    <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
         <NuxtLink to="/dashboard" class="text-lg font-semibold" @click="closeMenus">FinVista</NuxtLink>
-        <div ref="navMenuContainer" class="flex items-center gap-2">
+        <div ref="navMenuContainer" class="relative z-50 flex items-center gap-2">
           <UBadge v-if="isOffline" color="warning" variant="soft">Offline</UBadge>
           <UButton
             v-if="canInstall"
@@ -153,6 +153,8 @@ const navGroups = [
             @update:model-value="(value) => setPreference(value as 'system' | 'light' | 'dark')"
           />
 
+          <UButton variant="ghost" to="/pricing" @click="closeMenus">Pricing</UButton>
+
           <template v-if="authStore.isAuthenticated">
             <UButton variant="ghost" to="/dashboard" @click="closeMenus">Dashboard</UButton>
             <UButton variant="ghost" to="/transactions" @click="closeMenus">Transactions</UButton>
@@ -168,7 +170,7 @@ const navGroups = [
               </button>
               <div
                 v-if="openDesktopGroup === group.label"
-                class="absolute right-0 z-20 mt-2 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                class="absolute right-0 z-[70] mt-2 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
               >
                 <NuxtLink
                   v-for="item in group.items"
@@ -183,6 +185,7 @@ const navGroups = [
             </div>
 
             <UButton variant="ghost" to="/profile" @click="closeMenus">Profile</UButton>
+            <UButton v-if="authStore.user?.role === 'ADMIN'" variant="ghost" to="/admin" @click="closeMenus">Admin</UButton>
           </template>
 
           <div v-if="authStore.isAuthenticated" class="relative md:hidden">
@@ -196,7 +199,7 @@ const navGroups = [
             </button>
             <div
               v-if="mobileMenuOpen"
-              class="absolute right-0 z-20 mt-2 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+              class="absolute right-0 z-[70] mt-2 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
             >
               <NuxtLink to="/reports" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Reports</NuxtLink>
               <NuxtLink to="/categories" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Categories</NuxtLink>
@@ -207,6 +210,7 @@ const navGroups = [
               <NuxtLink to="/import" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Import</NuxtLink>
               <NuxtLink to="/household" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Household</NuxtLink>
               <NuxtLink to="/notifications" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Notifications</NuxtLink>
+              <NuxtLink v-if="authStore.user?.role === 'ADMIN'" to="/admin" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Admin</NuxtLink>
             </div>
           </div>
 

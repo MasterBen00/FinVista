@@ -3,7 +3,10 @@ package com.beniamin.finvista.config;
 import com.beniamin.finvista.auth.security.AuthRateLimitFilter;
 import com.beniamin.finvista.auth.security.JwtAuthenticationFilter;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -55,7 +58,9 @@ public class SecurityConfig {
 					"/api/email/webhook/*"
 				).permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/billing/pricing").permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+				.requestMatchers("/api/admin/**").hasRole("ADMIN")
 				.anyRequest().authenticated()
 			)
 			.addFilterBefore(authRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
@@ -67,18 +72,33 @@ public class SecurityConfig {
 	@Bean
 	CorsConfigurationSource corsConfigurationSource(SecurityProperties securityProperties) {
 		CorsConfiguration configuration = new CorsConfiguration();
-		String rawOrigins = securityProperties.allowedOrigins();
-		List<String> origins = rawOrigins == null || rawOrigins.isBlank()
-			? List.of("http://localhost:3000")
-			: Arrays.stream(rawOrigins.split(",")).map(String::trim).toList();
-		configuration.setAllowedOrigins(origins);
+		configuration.setAllowedOrigins(parseCsv(securityProperties.allowedOrigins(), "http://localhost:3000"));
+		configuration.setAllowedOriginPatterns(parseCsv(securityProperties.allowedOriginPatterns()));
 		configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-		configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With", "X-XSRF-TOKEN"));
-		configuration.setExposedHeaders(Arrays.asList("Set-Cookie"));
+		configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "X-XSRF-TOKEN"));
 		configuration.setAllowCredentials(true);
+		configuration.setMaxAge(3600L);
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 		source.registerCorsConfiguration("/**", configuration);
 		return source;
+	}
+
+	private List<String> parseCsv(String raw) {
+		return parseCsv(raw, null);
+	}
+
+	private List<String> parseCsv(String raw, String fallback) {
+		String value = (raw == null || raw.isBlank()) ? fallback : raw;
+		if (value == null || value.isBlank()) {
+			return List.of();
+		}
+		Set<String> deduped = Arrays.stream(value.split(","))
+			.map(String::trim)
+			.filter(item -> !item.isBlank())
+			.filter(item -> !"*".equals(item))
+			.map(item -> item.endsWith("/") ? item.substring(0, item.length() - 1) : item)
+			.collect(Collectors.toCollection(LinkedHashSet::new));
+		return List.copyOf(deduped);
 	}
 
 	@Bean

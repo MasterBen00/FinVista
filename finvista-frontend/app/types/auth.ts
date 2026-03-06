@@ -5,6 +5,7 @@ export interface UserProfile {
   defaultCurrency: string
   language: 'en' | 'bn'
   plan: 'FREE' | 'PRO'
+  role: 'USER' | 'ADMIN'
   createdAt: string
 }
 

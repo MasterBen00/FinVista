@@ -3,9 +3,8 @@ package com.beniamin.finvista.billing;
 import com.beniamin.finvista.auth.dto.UserProfileResponse;
 import com.beniamin.finvista.billing.dto.CheckoutSessionResponse;
 import com.beniamin.finvista.billing.dto.CreateCheckoutSessionRequest;
+import com.beniamin.finvista.billing.dto.PricingPlanResponse;
 import jakarta.validation.Valid;
-import java.util.Enumeration;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +27,11 @@ public class BillingController {
 	@GetMapping("/plan")
 	public ResponseEntity<UserProfileResponse> plan(Authentication authentication) {
 		return ResponseEntity.ok(billingService.currentPlan(authentication));
+	}
+
+	@GetMapping("/pricing")
+	public ResponseEntity<java.util.List<PricingPlanResponse>> pricing() {
+		return ResponseEntity.ok(billingService.pricingPlans());
 	}
 
 	@PostMapping("/checkout-session")

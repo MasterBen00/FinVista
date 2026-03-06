@@ -12,10 +12,18 @@ interface CheckoutSessionResponse {
   expiresAt: string | null
 }
 
+export interface PricingPlan {
+  plan: 'FREE' | 'PRO'
+  monthlyPrice: string
+  currency: string
+  highlights: string[]
+}
+
 export const useBillingApi = () => {
   const { apiFetch } = useApi()
 
   const getPlan = () => apiFetch<UserProfile>('/api/billing/plan')
+  const getPricing = () => apiFetch<PricingPlan[]>('/api/billing/pricing')
   const createCheckoutSession = () => apiFetch<CheckoutSessionResponse>('/api/billing/checkout-session', { method: 'POST', body: { plan: 'PRO' } })
   const simulateSuccess = (id: string) => apiFetch<UserProfile>(`/api/billing/checkout-session/${id}/simulate-success`, { method: 'POST' })
   const downgrade = () => apiFetch<UserProfile>('/api/billing/downgrade', { method: 'POST' })
@@ -31,5 +39,5 @@ export const useBillingApi = () => {
     throw new Error('Checkout session created. Complete payment in provider checkout to activate Pro.')
   }
 
-  return { getPlan, createCheckoutSession, simulateSuccess, upgrade, downgrade }
+  return { getPlan, getPricing, createCheckoutSession, simulateSuccess, upgrade, downgrade }
 }

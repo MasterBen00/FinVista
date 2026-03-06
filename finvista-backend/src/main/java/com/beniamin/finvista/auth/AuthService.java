@@ -2,20 +2,28 @@ package com.beniamin.finvista.auth;
 
 import com.beniamin.finvista.auth.dto.AuthResponse;
 import com.beniamin.finvista.auth.dto.LoginRequest;
+import com.beniamin.finvista.auth.dto.PasswordResetConfirmRequest;
 import com.beniamin.finvista.auth.dto.PasswordResetRequest;
 import com.beniamin.finvista.auth.dto.RegisterRequest;
 import com.beniamin.finvista.auth.dto.UpdateProfileRequest;
 import com.beniamin.finvista.auth.dto.UserProfileResponse;
+import com.beniamin.finvista.auth.password.PasswordResetToken;
+import com.beniamin.finvista.auth.password.PasswordResetTokenRepository;
 import com.beniamin.finvista.auth.security.JwtService;
 import com.beniamin.finvista.auth.security.JwtService.TokenPayload;
 import com.beniamin.finvista.auth.session.RefreshTokenSession;
 import com.beniamin.finvista.auth.session.RefreshTokenSessionRepository;
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
+import com.beniamin.finvista.email.EmailService;
+import com.beniamin.finvista.email.EmailTemplateService;
+import com.beniamin.finvista.email.MailProperties;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
+import io.jsonwebtoken.io.Encoders;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
+import java.security.SecureRandom;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -35,9 +43,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 	private final AppUserRepository appUserRepository;
 	private final RefreshTokenSessionRepository refreshTokenSessionRepository;
+	private final PasswordResetTokenRepository passwordResetTokenRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtService jwtService;
 	private final UserMapper userMapper;
+	private final EmailService emailService;
+	private final EmailTemplateService emailTemplateService;
+	private final MailProperties mailProperties;
+	private final SecureRandom secureRandom = new SecureRandom();
 
 	@Transactional
 	public AuthSession register(RegisterRequest request) {
@@ -158,7 +171,40 @@ public class AuthService {
 	}
 
 	public String requestPasswordReset(PasswordResetRequest request) {
-		return "If the email exists, a password reset link has been sent (stub).";
+		String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
+		AppUser user = appUserRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
+		if (user == null) {
+			return "If the email exists, a password reset link has been sent.";
+		}
+		invalidateActiveResetTokens(user.getId());
+		String rawToken = generateResetToken();
+		PasswordResetToken token = new PasswordResetToken();
+		token.setUser(user);
+		token.setTokenHash(hashToken(rawToken));
+		token.setExpiresAt(Instant.now().plusSeconds(30 * 60));
+		passwordResetTokenRepository.save(token);
+
+		String resetUrl = buildResetUrl(rawToken);
+		String subject = emailTemplateService.passwordResetSubject();
+		String body = emailTemplateService.passwordResetText(user.getFullName(), resetUrl);
+		emailService.send(user.getEmail(), subject, body);
+
+		return "If the email exists, a password reset link has been sent.";
+	}
+
+	@Transactional
+	public String confirmPasswordReset(PasswordResetConfirmRequest request) {
+		String tokenHash = hashToken(request.token().trim());
+		PasswordResetToken token = passwordResetTokenRepository
+			.findByTokenHashAndUsedAtIsNullAndExpiresAtAfter(tokenHash, Instant.now())
+			.orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN", "Reset token is invalid or expired"));
+		AppUser user = token.getUser();
+		user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+		appUserRepository.save(user);
+		token.setUsedAt(Instant.now());
+		passwordResetTokenRepository.save(token);
+		invalidateActiveResetTokens(user.getId());
+		return "Password reset successful. You can now login with your new password.";
 	}
 
 	private AppUser resolveAuthenticatedUser(Authentication authentication) {
@@ -204,6 +250,35 @@ public class AuthService {
 		} catch (NoSuchAlgorithmException ex) {
 			throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to hash token");
 		}
+	}
+
+	private void invalidateActiveResetTokens(UUID userId) {
+		List<PasswordResetToken> active = passwordResetTokenRepository.findByUser_IdAndUsedAtIsNull(userId);
+		if (active.isEmpty()) {
+			return;
+		}
+		Instant now = Instant.now();
+		for (PasswordResetToken item : active) {
+			item.setUsedAt(now);
+		}
+		passwordResetTokenRepository.saveAll(active);
+	}
+
+	private String generateResetToken() {
+		byte[] bytes = new byte[32];
+		secureRandom.nextBytes(bytes);
+		return Encoders.BASE64URL.encode(bytes);
+	}
+
+	private String buildResetUrl(String token) {
+		String base = mailProperties.resetLinkBase();
+		if (base == null || base.isBlank()) {
+			return "http://localhost:3000/reset-password?token=" + token;
+		}
+		if (base.contains("{token}")) {
+			return base.replace("{token}", token);
+		}
+		return base + token;
 	}
 
 	public record AuthSession(

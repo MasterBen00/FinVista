@@ -21,6 +21,7 @@ ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, PointE
 
 const authStore = useAuthStore()
 const toast = useToast()
+const { upgrade } = useBillingApi()
 const { getSummary } = useDashboardApi()
 const { listCategories } = useCategoryApi()
 const { createTransaction } = useTransactionApi()
@@ -29,12 +30,14 @@ const { getInsights, getInsightStatus } = useInsightApi()
 const loading = ref(true)
 const submitting = ref(false)
 const insightsLoading = ref(false)
+const upgrading = ref(false)
 const insightsRequested = ref(false)
 const insightStatus = ref<InsightStatus | null>(null)
 const summary = ref<DashboardSummary | null>(null)
 const categories = ref<Category[]>([])
 const insights = ref<InsightItem[]>([])
 const quickAddOpen = ref(false)
+const isPro = computed(() => authStore.user?.plan === 'PRO')
 
 const form = reactive({
   type: 'EXPENSE' as TransactionType,
@@ -194,6 +197,10 @@ const loadDashboard = async () => {
 }
 
 const loadInsights = async () => {
+  if (!isPro.value) {
+    toast.add({ title: 'Pro required', description: 'Upgrade to Pro to use AI insights.', color: 'warning' })
+    return
+  }
   insightsRequested.value = true
   insightsLoading.value = true
   try {
@@ -207,6 +214,19 @@ const loadInsights = async () => {
     })
   } finally {
     insightsLoading.value = false
+  }
+}
+
+const onUpgrade = async () => {
+  upgrading.value = true
+  try {
+    const updated = await upgrade()
+    authStore.setUser(updated)
+    toast.add({ title: 'Plan upgraded', description: 'AI insights are now unlocked.' })
+  } catch (error: any) {
+    toast.add({ title: 'Upgrade failed', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    upgrading.value = false
   }
 }
 
@@ -356,6 +376,19 @@ await Promise.all([loadDashboard(), loadInsightStatus()])
           </UButton>
         </div>
       </template>
+
+      <UAlert
+        v-if="!isPro"
+        color="warning"
+        variant="soft"
+        title="AI insights are a Pro feature"
+        description="Upgrade your plan to unlock AI coaching insights."
+        class="mb-3"
+      >
+        <template #actions>
+          <UButton size="xs" color="warning" variant="solid" :loading="upgrading" @click="onUpgrade">Upgrade</UButton>
+        </template>
+      </UAlert>
 
       <div v-if="insightsLoading" class="grid gap-3 md:grid-cols-2">
         <USkeleton class="h-28 w-full" />

@@ -15,14 +15,20 @@ public interface TransactionMapper {
 	@Mapping(target = "user", ignore = true)
 	@Mapping(target = "createdAt", ignore = true)
 	@Mapping(target = "updatedAt", ignore = true)
+	@Mapping(target = "account", ignore = true)
+	@Mapping(target = "toAccountWallet", ignore = true)
 	TransactionEntry toEntity(CreateTransactionRequest request);
 
 	@Mapping(target = "id", ignore = true)
 	@Mapping(target = "user", ignore = true)
 	@Mapping(target = "createdAt", ignore = true)
 	@Mapping(target = "updatedAt", ignore = true)
+	@Mapping(target = "account", ignore = true)
+	@Mapping(target = "toAccountWallet", ignore = true)
 	void update(@MappingTarget TransactionEntry target, UpdateTransactionRequest request);
 
+	@Mapping(target = "accountId", expression = "java(entity.getAccount() == null ? null : entity.getAccount().getId())")
+	@Mapping(target = "toAccountId", expression = "java(entity.getToAccountWallet() == null ? null : entity.getToAccountWallet().getId())")
 	TransactionResponse toResponse(TransactionEntry entity);
 
 	@AfterMapping

@@ -36,5 +36,11 @@ export const useAuthApi = () => {
       body: { email }
     })
 
-  return { register, login, logout, me, updateProfile, requestPasswordReset }
+  const confirmPasswordReset = (payload: { token: string; newPassword: string }) =>
+    apiFetch<{ message: string }>('/api/auth/password-reset/confirm', {
+      method: 'POST',
+      body: payload
+    })
+
+  return { register, login, logout, me, updateProfile, requestPasswordReset, confirmPasswordReset }
 }

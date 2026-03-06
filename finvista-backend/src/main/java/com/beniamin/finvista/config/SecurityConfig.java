@@ -43,7 +43,14 @@ public class SecurityConfig {
 			)
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(auth -> auth
-				.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/password-reset/request").permitAll()
+				.requestMatchers(
+					HttpMethod.POST,
+					"/api/auth/login",
+					"/api/auth/register",
+					"/api/auth/refresh",
+					"/api/auth/password-reset/request",
+					"/api/auth/password-reset/confirm"
+				).permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 				.anyRequest().authenticated()

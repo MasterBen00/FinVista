@@ -12,6 +12,7 @@ import com.beniamin.finvista.transaction.TransactionRepository;
 import com.beniamin.finvista.transaction.TransactionType;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
+import com.beniamin.finvista.user.PlanAccessService;
 import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.kernel.colors.ColorConstants;
@@ -45,6 +46,7 @@ public class ReportService {
 	private final TransactionMapper transactionMapper;
 	private final AppUserRepository appUserRepository;
 	private final CurrencyConversionService currencyConversionService;
+	private final PlanAccessService planAccessService;
 
 	@Transactional(readOnly = true)
 	public ReportSummaryResponse summary(
@@ -54,8 +56,27 @@ public class ReportService {
 		Integer month,
 		Integer year
 	) {
+		if (fromDate != null || toDate != null) {
+			planAccessService.requirePro(authentication, "advanced_reports_custom_range", "Custom range reports");
+		}
 		DateRange dateRange = resolveDateRange(fromDate, toDate, month, year);
 		List<TransactionEntry> transactions = loadTransactions(authentication, dateRange);
+		String defaultCurrency = loadDefaultCurrency(authentication);
+		return toSummary(dateRange, transactions, defaultCurrency);
+	}
+
+	@Transactional(readOnly = true)
+	public ReportSummaryResponse summaryForUsers(
+		Authentication authentication,
+		List<UUID> userIds,
+		LocalDate fromDate,
+		LocalDate toDate,
+		Integer month,
+		Integer year
+	) {
+		DateRange dateRange = resolveDateRange(fromDate, toDate, month, year);
+		List<TransactionEntry> transactions = transactionRepository
+			.findByUser_IdInAndTransactionDateBetweenOrderByTransactionDateDescCreatedAtDesc(userIds, dateRange.fromDate(), dateRange.toDate());
 		String defaultCurrency = loadDefaultCurrency(authentication);
 		return toSummary(dateRange, transactions, defaultCurrency);
 	}
@@ -68,6 +89,7 @@ public class ReportService {
 		Integer month,
 		Integer year
 	) {
+		planAccessService.requirePro(authentication, "advanced_reports_export_csv", "CSV export");
 		DateRange dateRange = resolveDateRange(fromDate, toDate, month, year);
 		List<TransactionEntry> transactions = loadTransactions(authentication, dateRange);
 
@@ -93,6 +115,7 @@ public class ReportService {
 		Integer month,
 		Integer year
 	) {
+		planAccessService.requirePro(authentication, "advanced_reports_export_pdf", "PDF export");
 		DateRange dateRange = resolveDateRange(fromDate, toDate, month, year);
 		List<TransactionEntry> transactions = loadTransactions(authentication, dateRange);
 		String defaultCurrency = loadDefaultCurrency(authentication);

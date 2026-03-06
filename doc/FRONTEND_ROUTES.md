@@ -8,15 +8,20 @@ Frontend base (local): `http://localhost:3000`
   - used on protected pages
   - if not authenticated, redirects to `/login`
 - `guest` middleware:
-  - used on auth pages (`/login`, `/register`)
+  - used on auth pages (`/login`, `/register`, `/forgot-password`, `/reset-password`)
   - if authenticated, redirects to `/dashboard`
 
 ## Main Pages
 
 - `/login`
   - Login form with client-side validation
+  - Link to forgot password flow
 - `/register`
   - Registration form with client-side validation
+- `/forgot-password`
+  - Request password reset email
+- `/reset-password`
+  - Set new password using reset token
 - `/dashboard` (protected)
   - Summary cards
   - Recent transactions
@@ -24,22 +29,49 @@ Frontend base (local): `http://localhost:3000`
   - Quick add transaction modal
   - AI insights (manual load button)
   - AI provider health badge
+  - Pro gate + upgrade CTA when insights are locked
 - `/transactions` (protected)
   - List + filters + pagination
   - Create/update/delete transaction form
-  - Transfer fields (`fromAccount`, `toAccount`) for `TRANSFER`
+  - Transfer fields (`accountId`, `toAccountId`) for `TRANSFER`
 - `/categories` (protected)
   - Manage custom categories
   - Default categories shown as locked
+- `/accounts` (protected)
+  - Create/update/delete wallets/accounts
+  - Set account metadata (type/default/opening balance)
+- `/budgets` (protected)
+  - Budget CRUD
+  - Monthly budget status view
+  - Trigger budget alert check
+- `/goals` (protected)
+  - Savings goals CRUD
+  - Contribution action
+- `/recurring` (protected)
+  - Recurring rule CRUD
+  - Manual run for due items
+- `/household` (protected)
+  - Pro-only page behavior with upgrade CTA for FREE users
+  - Household create/list
+  - Add/remove members
+  - Shared snapshot (transactions/reports/budget status)
+- `/notifications` (protected)
+  - In-app notifications list
+  - Mark as read
+- `/import` (protected)
+  - Upload CSV imports (`GENERIC`, `BKASH`, `NAGAD`)
+  - Download CSV templates
 - `/reports` (protected)
   - Summary generation
   - CSV/PDF export
   - Chart visualizations (category + income/expense)
   - Explicit summary currency label
+  - Pro gate for custom range and exports
 - `/profile` (protected)
   - Update profile fields and default currency dropdown
   - Language selection (`en`, `bn`)
   - Shows current plan (`FREE`/`PRO`)
+  - Upgrade CTA
   - Link to dev/system debug page
 - `/dev/system` (protected, hidden operational page)
   - AI status card
@@ -49,6 +81,10 @@ Frontend base (local): `http://localhost:3000`
 ## Shared UI Behavior
 
 - Top navigation is in `app/layouts/default.vue`
+- Navigation dropdown groups use controlled open/close state
+  - outside click closes open menus
+  - opening one group closes others
+  - Escape key closes active menu
 - Theme switcher supports `system`, `light`, `dark`
 - Header includes:
   - offline badge when connection is down

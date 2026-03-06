@@ -54,7 +54,11 @@ export const useAuthStore = defineStore(
       }
     }
 
-    return { user, loading, isAuthenticated, loginUser, registerUser, fetchMe, saveProfile, logout }
+    const setUser = (profile: UserProfile | null) => {
+      user.value = profile
+    }
+
+    return { user, loading, isAuthenticated, loginUser, registerUser, fetchMe, saveProfile, logout, setUser }
   },
   {
     persist: true

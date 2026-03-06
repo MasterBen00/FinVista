@@ -19,7 +19,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		"/api/auth/login",
 		"/api/auth/register",
 		"/api/auth/refresh",
-		"/api/auth/password-reset/request"
+		"/api/auth/password-reset/request",
+		"/api/auth/password-reset/confirm"
 	);
 
 	private final ConcurrentHashMap<String, CounterWindow> buckets = new ConcurrentHashMap<>();

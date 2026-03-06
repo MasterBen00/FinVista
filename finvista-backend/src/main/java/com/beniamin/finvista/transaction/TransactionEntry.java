@@ -1,5 +1,6 @@
 package com.beniamin.finvista.transaction;
 
+import com.beniamin.finvista.account.AccountWallet;
 import com.beniamin.finvista.user.AppUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -58,6 +59,14 @@ public class TransactionEntry {
 
 	@Column(name = "to_account", length = 60)
 	private String toAccount;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "account_id")
+	private AccountWallet account;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "to_account_id")
+	private AccountWallet toAccountWallet;
 
 	@Column(name = "transaction_date", nullable = false)
 	private LocalDate transactionDate;

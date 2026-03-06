@@ -118,6 +118,9 @@ const submit = async () => {
         </div>
         <div class="pt-2 sm:pl-[148px]">
           <UButton type="submit" :loading="submitting || authStore.loading" block>Login</UButton>
+          <NuxtLink class="mt-2 inline-block text-xs text-primary-600 hover:underline" to="/forgot-password">
+            Forgot password?
+          </NuxtLink>
         </div>
       </form>
       <template #footer>

@@ -3,6 +3,7 @@ definePageMeta({ middleware: ['auth'] })
 
 const authStore = useAuthStore()
 const toast = useToast()
+const { upgrade } = useBillingApi()
 
 await authStore.fetchMe()
 
@@ -28,6 +29,7 @@ const form = reactive({
 })
 
 const saving = ref(false)
+const upgrading = ref(false)
 const initials = computed(() =>
   (form.fullName || authStore.user?.fullName || 'U')
     .split(' ')
@@ -50,6 +52,19 @@ const submit = async () => {
     toast.add({ title: 'Update failed', description: error?.message || 'Try again', color: 'error' })
   } finally {
     saving.value = false
+  }
+}
+
+const onUpgrade = async () => {
+  upgrading.value = true
+  try {
+    const updated = await upgrade()
+    authStore.setUser(updated)
+    toast.add({ title: 'Plan upgraded', description: 'You are now on Pro plan.' })
+  } catch (error: any) {
+    toast.add({ title: 'Upgrade failed', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    upgrading.value = false
   }
 }
 </script>
@@ -155,9 +170,22 @@ const submit = async () => {
         <UCard>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <p class="text-sm text-muted">Save your changes to apply them across dashboard and reports.</p>
-            <UButton type="submit" :loading="saving || authStore.loading" icon="i-lucide-save">
-              Save changes
-            </UButton>
+            <div class="flex items-center gap-2">
+              <UButton
+                v-if="authStore.user?.plan !== 'PRO'"
+                type="button"
+                color="warning"
+                variant="soft"
+                :loading="upgrading"
+                icon="i-lucide-crown"
+                @click="onUpgrade"
+              >
+                Upgrade to Pro
+              </UButton>
+              <UButton type="submit" :loading="saving || authStore.loading" icon="i-lucide-save">
+                Save changes
+              </UButton>
+            </div>
           </div>
         </UCard>
       </div>

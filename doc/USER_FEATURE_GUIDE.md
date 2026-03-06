@@ -1,0 +1,205 @@
+# FinVista User Feature Guide
+
+This guide explains every feature in simple language: what it does and how a user uses it.
+
+## 1) Authentication
+
+What this feature is:
+
+- It protects your personal finance data so only you can access it.
+
+How users use it:
+
+- Register with name, email, password.
+- Log in with email and password.
+- Log out from the app menu.
+- If password is forgotten, request reset email and set a new password from the reset link.
+
+## 2) Profile Settings
+
+What this feature is:
+
+- Your personal app preferences.
+
+How users use it:
+
+- Update full name.
+- Choose default currency from dropdown.
+- Choose language (`English` or `Bangla`).
+- See current plan (`FREE` or `PRO`) and upgrade from profile.
+
+## 3) Transactions
+
+What this feature is:
+
+- The main place to record money in and money out.
+
+How users use it:
+
+- Add income, expense, or transfer.
+- Edit or delete wrong entries.
+- Filter by month/date/category/type/search text.
+- Pick source account and destination account for transfers.
+
+## 4) Categories
+
+What this feature is:
+
+- Labels that organize your spending and income (Food, Rent, Salary, etc.).
+
+How users use it:
+
+- Use default categories.
+- Create custom categories with icon and color.
+- Edit/delete custom categories.
+
+## 5) Dashboard
+
+What this feature is:
+
+- Your quick finance overview screen.
+
+How users use it:
+
+- See current balance, income, expense, savings rate.
+- Check recent transactions.
+- View charts for category split and trends.
+- Use quick-add transaction button.
+- Request AI insights manually when needed.
+
+## 6) Reports
+
+What this feature is:
+
+- Period-based summary of your financial activity.
+
+How users use it:
+
+- On FREE plan: use monthly report view.
+- On PRO plan: use custom date range and export options.
+- View totals and category breakdown.
+- Export CSV/PDF if plan allows.
+
+## 7) AI Insights
+
+What this feature is:
+
+- Smart suggestions based on your recent transactions.
+
+How users use it:
+
+- Press the insights button when needed (not auto-loaded).
+- Read short coaching cards in English and Bangla.
+- Refresh insights manually.
+- Upgrade to PRO to unlock insights.
+
+## 8) Multi-currency
+
+What this feature is:
+
+- Support for money records in different currencies.
+
+How users use it:
+
+- Save transaction with its original currency.
+- Set default currency in profile.
+- See summaries converted to default currency.
+
+## 9) Accounts / Wallets
+
+What this feature is:
+
+- Separate money containers like cash, bank, mobile wallet.
+
+How users use it:
+
+- Create wallets/accounts.
+- Set one as default.
+- Select account when creating transactions.
+- Use source and destination accounts for transfers.
+
+## 10) Budgets
+
+What this feature is:
+
+- Monthly spending limits per category.
+
+How users use it:
+
+- Set budget amount for a category and month.
+- Track used amount and remaining amount.
+- Get alerts when nearing limits.
+
+## 11) Recurring Transactions
+
+What this feature is:
+
+- Automatic repeating entries (rent, salary, subscriptions).
+
+How users use it:
+
+- Create recurring rules with frequency.
+- Run due recurring items manually (scheduled processing can also run).
+- See generated transactions in normal transaction list.
+
+## 12) Savings Goals
+
+What this feature is:
+
+- Target-based saving tracker.
+
+How users use it:
+
+- Create a goal with target amount and optional target date.
+- Add contributions over time.
+- Track progress until completion.
+
+## 13) Household Sharing
+
+What this feature is:
+
+- Shared finance space for family/couple/roommates.
+
+How users use it:
+
+- Upgrade to PRO to use household features.
+- Create a household and add members by email.
+- Owner can remove members.
+- Members can view shared transactions, shared reports, and shared budget status.
+
+## 14) Notifications
+
+What this feature is:
+
+- Important alerts and reminders inside the app and by email.
+
+How users use it:
+
+- Open notifications page.
+- Read budget alerts, goal updates, and system notices.
+- Mark notifications as read.
+- Receive email notifications when enabled/configured.
+
+## 15) CSV Import
+
+What this feature is:
+
+- Fast way to bring existing transaction history into FinVista.
+
+How users use it:
+
+- Download template CSV.
+- Fill data in correct format.
+- Upload CSV with selected type (`GENERIC`, `BKASH`, `NAGAD`).
+
+## 16) PWA Experience
+
+What this feature is:
+
+- Installable web app behavior like a mobile app.
+
+How users use it:
+
+- Install app from browser prompt.
+- Open it from home screen.
+- See offline indicator when connection is down.

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
 
 public record CreateTransactionRequest(
 	@NotNull TransactionType type,
@@ -18,6 +19,8 @@ public record CreateTransactionRequest(
 	@Size(max = 2000) String notes,
 	@Size(max = 60) String fromAccount,
 	@Size(max = 60) String toAccount,
+	UUID accountId,
+	UUID toAccountId,
 	@NotNull LocalDate transactionDate
 ) {
 }

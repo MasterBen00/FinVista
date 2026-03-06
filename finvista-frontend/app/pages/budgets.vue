@@ -1,0 +1,96 @@
+<script setup lang="ts">
+import type { Budget, BudgetPayload, BudgetStatus } from '~/types/budget'
+
+definePageMeta({ middleware: ['auth'] })
+
+const now = new Date()
+const toast = useToast()
+const { listBudgets, getBudgetStatus, checkAlerts, createBudget, deleteBudget } = useBudgetApi()
+
+const budgets = ref<Budget[]>([])
+const statuses = ref<BudgetStatus[]>([])
+const month = ref(now.getMonth() + 1)
+const year = ref(now.getFullYear())
+const loading = ref(false)
+
+const form = reactive({
+  category: '',
+  amount: '',
+  currency: 'BDT',
+  alertThresholdPercent: 80
+})
+
+const load = async () => {
+  loading.value = true
+  try {
+    const [b, s] = await Promise.all([
+      listBudgets(month.value, year.value),
+      getBudgetStatus(month.value, year.value)
+    ])
+    budgets.value = b
+    statuses.value = s
+  } finally {
+    loading.value = false
+  }
+}
+
+const submit = async () => {
+  const payload: BudgetPayload = {
+    category: form.category.trim(),
+    month: month.value,
+    year: year.value,
+    amount: Number(form.amount || 0),
+    currency: form.currency.trim().toUpperCase(),
+    alertThresholdPercent: Number(form.alertThresholdPercent)
+  }
+  await createBudget(payload)
+  form.category = ''
+  form.amount = ''
+  await load()
+}
+
+const runAlerts = async () => {
+  await checkAlerts(month.value, year.value)
+  toast.add({ title: 'Alerts checked and notifications created if needed' })
+}
+
+await load()
+</script>
+
+<template>
+  <div class="space-y-6">
+    <UCard>
+      <template #header><h1 class="text-xl font-semibold">Budgets + Alerts</h1></template>
+      <div class="grid gap-3 md:grid-cols-6">
+        <UInput v-model="month" type="number" min="1" max="12" />
+        <UInput v-model="year" type="number" min="1970" max="2200" />
+        <UInput v-model="form.category" placeholder="Category" />
+        <UInput v-model="form.amount" type="number" step="0.01" placeholder="Amount" />
+        <UInput v-model="form.alertThresholdPercent" type="number" min="1" max="100" />
+        <div class="flex gap-2">
+          <UButton @click="submit">Save</UButton>
+          <UButton color="neutral" variant="soft" @click="load">Refresh</UButton>
+        </div>
+      </div>
+      <div class="mt-3">
+        <UButton size="sm" color="warning" variant="soft" @click="runAlerts">Check alerts now</UButton>
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header><h2 class="text-lg font-semibold">Status</h2></template>
+      <div v-if="loading" class="text-sm text-muted">Loading...</div>
+      <div v-else-if="!statuses.length" class="text-sm text-muted">No budgets for selected month.</div>
+      <div v-else class="space-y-2">
+        <div v-for="s in statuses" :key="s.budgetId" class="rounded-xl border border-default p-3">
+          <p class="font-medium">{{ s.category }} - {{ Number(s.spentPercent).toFixed(1) }}%</p>
+          <p class="text-sm text-muted">Budget {{ s.budgetAmount }} | Spent {{ s.spentAmount }} | Remaining {{ s.remainingAmount }}</p>
+          <p v-if="s.thresholdReached" class="text-xs text-amber-500">Threshold reached</p>
+          <div class="mt-2">
+            <UButton size="xs" color="error" variant="soft" @click="deleteBudget(s.budgetId).then(load)">Delete budget</UButton>
+          </div>
+        </div>
+      </div>
+    </UCard>
+  </div>
+</template>

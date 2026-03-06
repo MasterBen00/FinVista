@@ -2,6 +2,7 @@ package com.beniamin.finvista.auth;
 
 import com.beniamin.finvista.auth.dto.AuthResponse;
 import com.beniamin.finvista.auth.dto.LoginRequest;
+import com.beniamin.finvista.auth.dto.PasswordResetConfirmRequest;
 import com.beniamin.finvista.auth.dto.PasswordResetRequest;
 import com.beniamin.finvista.auth.dto.RegisterRequest;
 import com.beniamin.finvista.auth.dto.TokenRefreshRequest;
@@ -69,6 +70,11 @@ public class AuthController {
 	@PostMapping("/password-reset/request")
 	public ResponseEntity<MessageResponse> requestPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
 		return ResponseEntity.ok(new MessageResponse(authService.requestPasswordReset(request)));
+	}
+
+	@PostMapping("/password-reset/confirm")
+	public ResponseEntity<MessageResponse> confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmRequest request) {
+		return ResponseEntity.ok(new MessageResponse(authService.confirmPasswordReset(request)));
 	}
 
 	private ResponseEntity<AuthResponse> issueSession(AuthService.AuthSession session) {

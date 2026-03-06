@@ -11,6 +11,7 @@ import com.beniamin.finvista.transaction.TransactionRepository;
 import com.beniamin.finvista.transaction.TransactionType;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
+import com.beniamin.finvista.user.PlanAccessService;
 import com.beniamin.finvista.user.UserPlan;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -39,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class InsightService {
 	private final TransactionRepository transactionRepository;
 	private final AppUserRepository appUserRepository;
+	private final PlanAccessService planAccessService;
 	private final List<AiProviderClient> aiProviderClients;
 	private final AiProperties aiProperties;
 	private final ObjectMapper objectMapper = new ObjectMapper();
@@ -49,6 +51,7 @@ public class InsightService {
 
 	@Transactional(readOnly = true)
 	public List<InsightItemResponse> generateInsights(Authentication authentication, Integer days) {
+		planAccessService.requirePro(authentication, "ai_insights", "AI insights");
 		int effectiveDays = days == null ? 60 : days;
 		if (effectiveDays < 30 || effectiveDays > 90) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "days must be between 30 and 90");

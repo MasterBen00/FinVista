@@ -76,4 +76,16 @@ public interface TransactionRepository extends JpaRepository<TransactionEntry, U
 	);
 
 	List<TransactionEntry> findByUserIdOrderByTransactionDateDescCreatedAtDesc(UUID userId);
+
+	List<TransactionEntry> findByUser_IdInAndTransactionDateBetweenOrderByTransactionDateDescCreatedAtDesc(
+		List<UUID> userIds,
+		LocalDate fromDate,
+		LocalDate toDate
+	);
+
+	List<TransactionEntry> findByUser_IdInAndTransactionDateBetweenOrderByTransactionDateAsc(
+		List<UUID> userIds,
+		LocalDate fromDate,
+		LocalDate toDate
+	);
 }

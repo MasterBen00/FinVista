@@ -16,6 +16,8 @@ public record TransactionResponse(
 	String notes,
 	String fromAccount,
 	String toAccount,
+	UUID accountId,
+	UUID toAccountId,
 	LocalDate transactionDate,
 	Instant createdAt,
 	Instant updatedAt

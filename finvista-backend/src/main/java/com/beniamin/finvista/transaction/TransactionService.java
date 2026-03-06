@@ -1,5 +1,7 @@
 package com.beniamin.finvista.transaction;
 
+import com.beniamin.finvista.account.AccountService;
+import com.beniamin.finvista.account.AccountWallet;
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
 import com.beniamin.finvista.transaction.dto.CreateTransactionRequest;
@@ -28,6 +30,7 @@ public class TransactionService {
 	private final TransactionRepository transactionRepository;
 	private final AppUserRepository appUserRepository;
 	private final TransactionMapper transactionMapper;
+	private final AccountService accountService;
 
 	@Transactional(readOnly = true)
 	public TransactionPageResponse list(
@@ -90,17 +93,39 @@ public class TransactionService {
 	@Transactional
 	public TransactionResponse create(Authentication authentication, CreateTransactionRequest request) {
 		AppUser user = requireUser(authentication);
-		validateTransferAccounts(request.type(), request.fromAccount(), request.toAccount());
+		ResolvedAccounts resolved = resolveAccounts(
+			user.getId(),
+			request.type(),
+			request.accountId(),
+			request.toAccountId(),
+			request.fromAccount(),
+			request.toAccount()
+		);
 		TransactionEntry entry = transactionMapper.toEntity(request);
 		entry.setUser(user);
+		entry.setAccount(resolved.account());
+		entry.setToAccountWallet(resolved.toAccount());
+		entry.setFromAccount(resolved.fromName());
+		entry.setToAccount(resolved.toName());
 		return transactionMapper.toResponse(transactionRepository.save(entry));
 	}
 
 	@Transactional
 	public TransactionResponse update(Authentication authentication, UUID id, UpdateTransactionRequest request) {
 		TransactionEntry entry = findOwnedTransaction(authentication, id);
-		validateTransferAccounts(request.type(), request.fromAccount(), request.toAccount());
+		ResolvedAccounts resolved = resolveAccounts(
+			entry.getUser().getId(),
+			request.type(),
+			request.accountId(),
+			request.toAccountId(),
+			request.fromAccount(),
+			request.toAccount()
+		);
 		transactionMapper.update(entry, request);
+		entry.setAccount(resolved.account());
+		entry.setToAccountWallet(resolved.toAccount());
+		entry.setFromAccount(resolved.fromName());
+		entry.setToAccount(resolved.toName());
 		return transactionMapper.toResponse(transactionRepository.save(entry));
 	}
 
@@ -226,25 +251,58 @@ public class TransactionService {
 		return base.and(candidate);
 	}
 
-	private void validateTransferAccounts(TransactionType type, String fromAccount, String toAccount) {
-		if (type != TransactionType.TRANSFER) {
-			return;
+	private ResolvedAccounts resolveAccounts(
+		UUID userId,
+		TransactionType type,
+		UUID accountId,
+		UUID toAccountId,
+		String fromAccount,
+		String toAccount
+	) {
+		AccountWallet source = null;
+		AccountWallet target = null;
+		if (accountId != null) {
+			source = accountService.findOwnedAccount(userId, accountId);
+		} else {
+			source = accountService.defaultAccount(userId);
 		}
-		String from = fromAccount == null ? "" : fromAccount.trim();
-		String to = toAccount == null ? "" : toAccount.trim();
-		if (from.isBlank() || to.isBlank()) {
-			throw new ApiException(
-				HttpStatus.BAD_REQUEST,
-				"VALIDATION_ERROR",
-				"Transfer transactions require both fromAccount and toAccount"
-			);
+		if (type == TransactionType.TRANSFER) {
+			if (source == null) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Source account is required for transfer");
+			}
+			if (toAccountId == null) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "toAccountId is required for transfer");
+			}
+			target = accountService.findOwnedAccount(userId, toAccountId);
+			if (source.getId().equals(target.getId())) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Transfer source and target accounts must differ");
+			}
 		}
-		if (from.equalsIgnoreCase(to)) {
-			throw new ApiException(
-				HttpStatus.BAD_REQUEST,
-				"VALIDATION_ERROR",
-				"fromAccount and toAccount must be different for transfer"
-			);
+		String fromName = source != null ? source.getName() : trimOrNull(fromAccount);
+		String toName = target != null ? target.getName() : trimOrNull(toAccount);
+		if (type == TransactionType.TRANSFER && (isBlank(fromName) || isBlank(toName))) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Transfer transactions require from/to account");
 		}
+		return new ResolvedAccounts(source, target, fromName, toName);
+	}
+
+	private String trimOrNull(String value) {
+		if (value == null) {
+			return null;
+		}
+		String trimmed = value.trim();
+		return trimmed.isBlank() ? null : trimmed;
+	}
+
+	private boolean isBlank(String value) {
+		return value == null || value.isBlank();
+	}
+
+	private record ResolvedAccounts(
+		AccountWallet account,
+		AccountWallet toAccount,
+		String fromName,
+		String toName
+	) {
 	}
 }

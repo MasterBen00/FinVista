@@ -18,7 +18,8 @@ Status: Implemented
   - returns `REFRESH_TOKEN_REUSED`
 - `GET /api/auth/me`
 - Profile update (`fullName`, `defaultCurrency`, `language`)
-- Password reset request endpoint (stub message flow)
+- Password reset request + confirm flow with one-time token
+- Real email delivery support for password reset
 - Auth endpoint rate limiting
 
 ### 2. Transactions
@@ -34,9 +35,7 @@ Status: Implemented
   - text search
 - Pagination
 - Dashboard quick add modal
-- Transfer placeholders for future multi-account:
-  - `fromAccount`
-  - `toAccount`
+- Transfer support with source/destination account IDs
 - Transfer validation rules on backend + frontend
 
 ### 3. Categories
@@ -64,19 +63,15 @@ Status: Implemented
 Status: Implemented
 
 - `GET /api/insights` (on-demand trigger, not auto-loaded by UI)
-- Prompt designed for bilingual English + Bangla coach tone
-- Output cards: title, text EN, text BN, emoji
-- Provider support:
-  - Groq
-  - OpenAI
-  - Gemini
-  - Ollama
+- Prompt output as bilingual cards (English + Bangla)
+- Provider support: Groq, OpenAI, Gemini, Ollama
 - Hardening:
   - status endpoint
-  - provider failover chain (configured provider then fallback providers)
+  - provider failover chain
   - cooldown + window cap + daily cap guardrails
-  - plan-aware quotas (`FREE` and `PRO`)
+  - plan-aware limits (`FREE` and `PRO`)
   - last success / last error visibility
+- Plan enforcement: AI insights are Pro-only
 
 ### 6. Reports
 
@@ -84,14 +79,12 @@ Status: Implemented
 
 - Summary endpoint with month/year or custom date range
 - CSV export
-- PDF export with polished layout:
-  - summary metric cards
-  - top categories section
-  - improved transaction table styling
-- Reports page visual polish:
-  - income/expense trend chart
-  - category pie chart
+- PDF export with polished layout
+- Reports page charts: income/expense trend + category pie
 - Summary currency shown explicitly in UI
+- Plan enforcement:
+  - monthly summary available to FREE and PRO
+  - custom range + exports are Pro-only
 
 ### 7. Multi-currency (MVP)
 
@@ -110,20 +103,88 @@ Status: Implemented
 
 - Responsive Nuxt UI pages
 - Light/dark/system theme toggle
-- Loading states and toast-based error/success feedback
-- Frontend validations for login/register and transactions
+- Loading states and toast-based feedback
+- Frontend validations for auth and transactions
 - PWA install support (manifest + service worker registration)
 - Offline state indicator in header
-- Install button shown when browser emits install prompt
 - Hidden debug page for operational status
 
-## Phase 2 (Not Implemented Yet)
+### 9. Freemium/Pro Enforcement
 
-- Budgets per category + alerts
-- Recurring transactions
-- Savings goals
-- Multiple real accounts/wallets
-- CSV import
-- Family sharing
-- bKash/Nagad templates
-- Notifications
+Status: Implemented
+
+- Backend plan gate checks for:
+  - AI insights
+  - advanced reports (custom range + export)
+  - household/family sharing
+- UI plan gates + upgrade call-to-action on locked pages
+- Mock billing upgrade/downgrade endpoints for development
+
+## Phase 2
+
+### 1. Budgets per category + alerts
+
+Status: Implemented
+
+- Budget CRUD for month/year period
+- Budget usage status endpoint
+- Alert check endpoint that generates in-app notifications
+
+### 2. Recurring transactions
+
+Status: Implemented
+
+- Recurring rule CRUD
+- Manual run endpoint for due recurring items
+- Scheduled processing support via cron config
+- Auto-creates real transactions from due rules
+
+### 3. Savings goals
+
+Status: Implemented
+
+- Savings goal CRUD
+- Contribution endpoint
+- Automatic completion when target reached
+- Completion notification creation
+
+### 4. Real multi-account/wallet system
+
+Status: Implemented
+
+- Account/wallet CRUD
+- Account type and default account support
+- Transactions linked to source/target account IDs for transfers
+- Account balances derived from opening balance + transaction history
+
+### 5. CSV import
+
+Status: Implemented
+
+- CSV import endpoint with multipart upload
+- Generic CSV import format support
+
+### 6. Family sharing / household users
+
+Status: Implemented
+
+- Household create/list
+- Add/remove member APIs
+- Owner/member role model with strict access checks
+- Shared household views for transactions, report summary, and budget status
+
+### 7. bKash / Nagad CSV templates
+
+Status: Implemented
+
+- Template download endpoint with typed variants
+- Import parser supports `BKASH` and `NAGAD` mappings
+
+### 8. Notifications (in-app/email)
+
+Status: Implemented
+
+- In-app notifications list
+- Mark-as-read endpoint
+- Email delivery path integrated with provider abstraction (`console|smtp|resend|sendgrid`)
+- Retry/backoff handling for email send attempts

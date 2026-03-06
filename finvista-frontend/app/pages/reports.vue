@@ -18,11 +18,19 @@ ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, PointE
 const toast = useToast()
 const { getSummary, exportCsv, exportPdf } = useReportApi()
 const authStore = useAuthStore()
+const { upgrade } = useBillingApi()
 
 const loading = ref(false)
 const exportingCsv = ref(false)
 const exportingPdf = ref(false)
 const summary = ref<ReportSummary | null>(null)
+const upgrading = ref(false)
+const isPro = computed(() => authStore.user?.plan === 'PRO')
+const modeItems = computed(() =>
+  isPro.value
+    ? [{ label: 'Monthly report', value: 'month' }, { label: 'Custom range', value: 'custom' }]
+    : [{ label: 'Monthly report', value: 'month' }]
+)
 
 const chartPalette = ['#10B981', '#EF4444', '#0EA5E9', '#F59E0B', '#8B5CF6', '#14B8A6', '#EC4899']
 
@@ -111,6 +119,11 @@ const downloadBlob = (blob: Blob, filename: string) => {
 }
 
 const loadSummary = async () => {
+  if (!isPro.value && filters.mode === 'custom') {
+    toast.add({ title: 'Pro required', description: 'Custom range reports are available on Pro.', color: 'warning' })
+    filters.mode = 'month'
+    return
+  }
   loading.value = true
   try {
     summary.value = await getSummary(buildQuery())
@@ -122,6 +135,10 @@ const loadSummary = async () => {
 }
 
 const onExportCsv = async () => {
+  if (!isPro.value) {
+    toast.add({ title: 'Pro required', description: 'CSV export is a Pro feature.', color: 'warning' })
+    return
+  }
   exportingCsv.value = true
   try {
     const blob = await exportCsv(buildQuery())
@@ -134,6 +151,10 @@ const onExportCsv = async () => {
 }
 
 const onExportPdf = async () => {
+  if (!isPro.value) {
+    toast.add({ title: 'Pro required', description: 'PDF export is a Pro feature.', color: 'warning' })
+    return
+  }
   exportingPdf.value = true
   try {
     const blob = await exportPdf(buildQuery())
@@ -142,6 +163,19 @@ const onExportPdf = async () => {
     toast.add({ title: 'PDF export failed', description: error?.message || 'Try again', color: 'error' })
   } finally {
     exportingPdf.value = false
+  }
+}
+
+const onUpgrade = async () => {
+  upgrading.value = true
+  try {
+    const updated = await upgrade()
+    authStore.setUser(updated)
+    toast.add({ title: 'Plan upgraded', description: 'Advanced reports are now unlocked.' })
+  } catch (error: any) {
+    toast.add({ title: 'Upgrade failed', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    upgrading.value = false
   }
 }
 
@@ -158,7 +192,7 @@ await Promise.all([authStore.fetchMe(), loadSummary()])
       <div class="grid gap-3 md:grid-cols-4">
         <USelect
           v-model="filters.mode"
-          :items="[{ label: 'Monthly report', value: 'month' }, { label: 'Custom range', value: 'custom' }]"
+          :items="modeItems"
         />
 
         <template v-if="filters.mode === 'month'">
@@ -174,12 +208,25 @@ await Promise.all([authStore.fetchMe(), loadSummary()])
 
       <div class="mt-3 flex flex-wrap gap-2">
         <UButton :loading="loading" @click="loadSummary">Generate summary</UButton>
-        <UButton color="neutral" variant="soft" :loading="exportingCsv" @click="onExportCsv">Export CSV</UButton>
-        <UButton color="neutral" variant="soft" :loading="exportingPdf" @click="onExportPdf">Export PDF</UButton>
+        <UButton color="neutral" variant="soft" :loading="exportingCsv" :disabled="!isPro" @click="onExportCsv">Export CSV</UButton>
+        <UButton color="neutral" variant="soft" :loading="exportingPdf" :disabled="!isPro" @click="onExportPdf">Export PDF</UButton>
         <UBadge color="neutral" variant="soft">
           Summary currency: {{ summary?.summaryCurrency || authStore.user?.defaultCurrency || 'BDT' }}
         </UBadge>
       </div>
+
+      <UAlert
+        v-if="!isPro"
+        class="mt-3"
+        color="warning"
+        variant="soft"
+        title="Advanced reports are a Pro feature"
+        description="Custom date range and CSV/PDF export are available on Pro."
+      >
+        <template #actions>
+          <UButton size="xs" color="warning" variant="solid" :loading="upgrading" @click="onUpgrade">Upgrade</UButton>
+        </template>
+      </UAlert>
     </UCard>
 
     <div class="grid gap-3 md:grid-cols-4">

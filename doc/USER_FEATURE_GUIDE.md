@@ -27,6 +27,7 @@ How users use it:
 - Choose default currency from dropdown.
 - Choose language (`English` or `Bangla`).
 - See current plan (`FREE` or `PRO`) and upgrade from profile.
+- Upgrade now starts a checkout session flow (mock/local or real provider callback).
 
 ## 3) Transactions
 
@@ -165,6 +166,7 @@ How users use it:
 - Upgrade to PRO to use household features.
 - Create a household and add members by email.
 - Owner can remove members.
+- Owner can set member permissions for what they can see (transactions, reports, budgets).
 - Members can view shared transactions, shared reports, and shared budget status.
 
 ## 14) Notifications
@@ -178,6 +180,8 @@ How users use it:
 - Open notifications page.
 - Read budget alerts, goal updates, and system notices.
 - Mark notifications as read.
+- Filter notifications by type or unread-only.
+- Control email notification preferences per event type.
 - Receive email notifications when enabled/configured.
 
 ## 15) CSV Import

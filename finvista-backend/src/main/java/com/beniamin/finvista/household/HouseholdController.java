@@ -4,6 +4,7 @@ import com.beniamin.finvista.household.dto.HouseholdAddMemberRequest;
 import com.beniamin.finvista.household.dto.HouseholdBudgetStatusResponse;
 import com.beniamin.finvista.household.dto.HouseholdCreateRequest;
 import com.beniamin.finvista.household.dto.HouseholdResponse;
+import com.beniamin.finvista.household.dto.UpdateHouseholdMemberPermissionRequest;
 import com.beniamin.finvista.report.dto.ReportSummaryResponse;
 import com.beniamin.finvista.transaction.TransactionType;
 import com.beniamin.finvista.transaction.dto.TransactionPageResponse;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PutMapping;
 
 @RestController
 @RequestMapping("/api/households")
@@ -59,6 +61,16 @@ public class HouseholdController {
 	) {
 		householdService.removeMember(authentication, householdId, memberUserId);
 		return ResponseEntity.noContent().build();
+	}
+
+	@PutMapping("/{householdId}/members/{memberUserId}/permissions")
+	public ResponseEntity<HouseholdResponse> updatePermissions(
+		Authentication authentication,
+		@PathVariable UUID householdId,
+		@PathVariable UUID memberUserId,
+		@Valid @RequestBody UpdateHouseholdMemberPermissionRequest request
+	) {
+		return ResponseEntity.ok(householdService.updateMemberPermissions(authentication, householdId, memberUserId, request));
 	}
 
 	@GetMapping("/{householdId}/shared/transactions")

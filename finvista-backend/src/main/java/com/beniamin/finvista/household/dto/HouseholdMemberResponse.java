@@ -9,6 +9,9 @@ public record HouseholdMemberResponse(
 	String email,
 	String fullName,
 	HouseholdRole role,
+	boolean canViewTransactions,
+	boolean canViewReports,
+	boolean canViewBudgets,
 	Instant joinedAt
 ) {
 }

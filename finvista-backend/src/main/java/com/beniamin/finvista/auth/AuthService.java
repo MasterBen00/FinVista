@@ -14,10 +14,13 @@ import com.beniamin.finvista.auth.security.JwtService.TokenPayload;
 import com.beniamin.finvista.auth.session.RefreshTokenSession;
 import com.beniamin.finvista.auth.session.RefreshTokenSessionRepository;
 import com.beniamin.finvista.auth.security.UserPrincipal;
+import com.beniamin.finvista.audit.AuditService;
+import com.beniamin.finvista.audit.AuditStatus;
 import com.beniamin.finvista.common.ApiException;
 import com.beniamin.finvista.email.EmailService;
 import com.beniamin.finvista.email.EmailTemplateService;
 import com.beniamin.finvista.email.MailProperties;
+import com.beniamin.finvista.email.dto.EmailSendRequest;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
 import io.jsonwebtoken.io.Encoders;
@@ -30,6 +33,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -50,6 +54,7 @@ public class AuthService {
 	private final EmailService emailService;
 	private final EmailTemplateService emailTemplateService;
 	private final MailProperties mailProperties;
+	private final AuditService auditService;
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	@Transactional
@@ -185,9 +190,28 @@ public class AuthService {
 		passwordResetTokenRepository.save(token);
 
 		String resetUrl = buildResetUrl(rawToken);
-		String subject = emailTemplateService.passwordResetSubject();
-		String body = emailTemplateService.passwordResetText(user.getFullName(), resetUrl);
-		emailService.send(user.getEmail(), subject, body);
+		String subject = emailTemplateService.passwordResetSubject(user.getLanguage());
+		String body = emailTemplateService.passwordResetText(user.getFullName(), resetUrl, user.getLanguage());
+		String htmlBody = emailTemplateService.passwordResetHtml(user.getFullName(), resetUrl, user.getLanguage());
+		emailService.send(new EmailSendRequest(
+			user.getId(),
+			user.getEmail(),
+			subject,
+			body,
+			htmlBody,
+			"password_reset",
+			user.getLanguage()
+		));
+		auditService.log(
+			user.getId(),
+			user.getEmail(),
+			"PASSWORD_RESET_REQUESTED",
+			"USER",
+			user.getId().toString(),
+			AuditStatus.SUCCESS,
+			"Password reset requested",
+			Map.of()
+		);
 
 		return "If the email exists, a password reset link has been sent.";
 	}
@@ -204,6 +228,16 @@ public class AuthService {
 		token.setUsedAt(Instant.now());
 		passwordResetTokenRepository.save(token);
 		invalidateActiveResetTokens(user.getId());
+		auditService.log(
+			user.getId(),
+			user.getEmail(),
+			"PASSWORD_RESET_CONFIRMED",
+			"USER",
+			user.getId().toString(),
+			AuditStatus.SUCCESS,
+			"Password reset completed",
+			Map.of()
+		);
 		return "Password reset successful. You can now login with your new password.";
 	}
 

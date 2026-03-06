@@ -118,7 +118,9 @@ Status: Implemented
   - advanced reports (custom range + export)
   - household/family sharing
 - UI plan gates + upgrade call-to-action on locked pages
-- Mock billing upgrade/downgrade endpoints for development
+- Checkout-session based upgrade flow with webhook reconciliation
+- Mock provider simulation endpoint for local dev
+- Admin per-user plan override API (protected by admin key)
 
 ## Phase 2
 
@@ -185,6 +187,18 @@ Status: Implemented
 Status: Implemented
 
 - In-app notifications list
+- In-app notification filters (`type`, `unreadOnly`)
 - Mark-as-read endpoint
 - Email delivery path integrated with provider abstraction (`console|smtp|resend|sendgrid`)
 - Retry/backoff handling for email send attempts
+- Email preferences per event type (budget/goal/recurring/system)
+- Delivery tracking with webhook status updates (`SENT`, `DELIVERED`, `BOUNCED`, `FAILED`)
+
+### 10. Security/Ops Hardening
+
+Status: Implemented
+
+- Optional Redis-backed auth rate limiting (fallback to in-memory)
+- Audit logs for sensitive actions (billing, household membership, password reset)
+- Scheduled retention cleanup for audit/webhook/email/password-reset data
+- Ops retention status endpoint with backup policy summary

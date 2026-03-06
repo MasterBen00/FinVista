@@ -39,6 +39,15 @@ public class HouseholdMember {
 	@Column(nullable = false, length = 20)
 	private HouseholdRole role;
 
+	@Column(name = "can_view_transactions", nullable = false)
+	private boolean canViewTransactions = true;
+
+	@Column(name = "can_view_reports", nullable = false)
+	private boolean canViewReports = true;
+
+	@Column(name = "can_view_budgets", nullable = false)
+	private boolean canViewBudgets = true;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 

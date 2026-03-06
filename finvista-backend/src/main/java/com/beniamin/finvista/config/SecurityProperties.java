@@ -24,7 +24,9 @@ public record SecurityProperties(
 
 	public record AuthRateLimitProperties(
 		int windowSeconds,
-		int maxRequests
+		int maxRequests,
+		boolean redisEnabled,
+		String redisPrefix
 	) {
 	}
 }

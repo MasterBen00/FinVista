@@ -6,3 +6,11 @@ export interface CurrencySyncStatus {
   lastSuccessfulSyncAt: string | null
   lastError: string | null
 }
+
+export interface RetentionStatus {
+  auditLogRetentionDays: number
+  webhookRetentionDays: number
+  emailDeliveryRetentionDays: number
+  passwordResetRetentionDays: number
+  backupPolicy: string
+}

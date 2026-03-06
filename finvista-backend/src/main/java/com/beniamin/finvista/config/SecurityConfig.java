@@ -40,6 +40,7 @@ public class SecurityConfig {
 			.csrf(csrf -> csrf
 				.csrfTokenRepository(csrfTokenRepository)
 				.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+				.ignoringRequestMatchers("/api/billing/webhook/**", "/api/email/webhook/**")
 			)
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(auth -> auth
@@ -49,7 +50,9 @@ public class SecurityConfig {
 					"/api/auth/register",
 					"/api/auth/refresh",
 					"/api/auth/password-reset/request",
-					"/api/auth/password-reset/confirm"
+					"/api/auth/password-reset/confirm",
+					"/api/billing/webhook/*",
+					"/api/email/webhook/*"
 				).permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()

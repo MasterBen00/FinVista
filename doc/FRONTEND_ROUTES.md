@@ -29,7 +29,7 @@ Frontend base (local): `http://localhost:3000`
   - Quick add transaction modal
   - AI insights (manual load button)
   - AI provider health badge
-  - Pro gate + upgrade CTA when insights are locked
+  - Pro gate + checkout-based upgrade CTA when insights are locked
 - `/transactions` (protected)
   - List + filters + pagination
   - Create/update/delete transaction form
@@ -54,10 +54,14 @@ Frontend base (local): `http://localhost:3000`
   - Pro-only page behavior with upgrade CTA for FREE users
   - Household create/list
   - Add/remove members
+  - Owner can update member permissions (transactions/reports/budgets)
   - Shared snapshot (transactions/reports/budget status)
 - `/notifications` (protected)
   - In-app notifications list
+  - Filter by type and unread-only
   - Mark as read
+  - Email preferences toggles by event type
+  - Manual email send action
 - `/import` (protected)
   - Upload CSV imports (`GENERIC`, `BKASH`, `NAGAD`)
   - Download CSV templates
@@ -77,6 +81,8 @@ Frontend base (local): `http://localhost:3000`
   - AI status card
   - AI failover chain and plan quota details
   - Currency sync status card
+  - Retention and backup policy status card
+  - Admin plan override panel (requires admin key)
 
 ## Shared UI Behavior
 

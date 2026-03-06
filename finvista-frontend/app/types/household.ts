@@ -5,6 +5,9 @@ export interface HouseholdMember {
   email: string
   fullName: string
   role: HouseholdRole
+  canViewTransactions: boolean
+  canViewReports: boolean
+  canViewBudgets: boolean
   joinedAt: string
 }
 

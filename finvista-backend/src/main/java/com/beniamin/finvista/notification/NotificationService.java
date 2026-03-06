@@ -4,7 +4,10 @@ import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
 import com.beniamin.finvista.email.EmailService;
 import com.beniamin.finvista.email.EmailTemplateService;
+import com.beniamin.finvista.email.dto.EmailSendRequest;
+import com.beniamin.finvista.notification.dto.NotificationPreferenceResponse;
 import com.beniamin.finvista.notification.dto.NotificationResponse;
+import com.beniamin.finvista.notification.dto.UpdateNotificationPreferenceRequest;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
 import java.time.Instant;
@@ -20,14 +23,20 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificationService {
 	private final AppNotificationRepository appNotificationRepository;
+	private final NotificationPreferenceRepository notificationPreferenceRepository;
 	private final AppUserRepository appUserRepository;
 	private final EmailService emailService;
 	private final EmailTemplateService emailTemplateService;
 
 	@Transactional(readOnly = true)
-	public List<NotificationResponse> myNotifications(Authentication authentication) {
+	public List<NotificationResponse> myNotifications(Authentication authentication, NotificationType type, Boolean unreadOnly) {
 		UUID userId = userId(authentication);
-		return appNotificationRepository.findTop100ByUser_IdOrderByCreatedAtDesc(userId).stream().map(this::toResponse).toList();
+		return appNotificationRepository.findTop100ByUser_IdOrderByCreatedAtDesc(userId)
+			.stream()
+			.filter(item -> type == null || item.getType() == type)
+			.filter(item -> unreadOnly == null || !unreadOnly || item.getReadAt() == null)
+			.map(this::toResponse)
+			.toList();
 	}
 
 	@Transactional
@@ -49,15 +58,88 @@ public class NotificationService {
 		item.setTitle(title);
 		item.setMessage(message);
 		appNotificationRepository.save(item);
+
+		NotificationPreference preference = preferenceFor(user);
+		if (shouldSendEmail(type, preference)) {
+			String subject = "FinVista: " + title;
+			String text = emailTemplateService.notificationText(user.getFullName(), title, message, user.getLanguage());
+			String html = emailTemplateService.notificationHtml(user.getFullName(), title, message);
+			emailService.send(new EmailSendRequest(
+				user.getId(),
+				user.getEmail(),
+				subject,
+				text,
+				html,
+				"notification_" + type.name().toLowerCase(),
+				user.getLanguage()
+			));
+		}
 	}
 
 	@Transactional
 	public void sendEmail(UUID userId, String toEmail, String subject, String body) {
 		AppUser sender = appUserRepository.findById(userId)
 			.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated"));
-		String renderedBody = emailTemplateService.notificationText(sender.getFullName(), subject, body);
-		emailService.send(toEmail, subject, renderedBody);
+		String renderedBody = emailTemplateService.notificationText(sender.getFullName(), subject, body, sender.getLanguage());
+		String renderedHtml = emailTemplateService.notificationHtml(sender.getFullName(), subject, body);
+		emailService.send(new EmailSendRequest(
+			sender.getId(),
+			toEmail,
+			subject,
+			renderedBody,
+			renderedHtml,
+			"manual_notification",
+			sender.getLanguage()
+		));
 		push(userId, NotificationType.EMAIL, "Email sent", "To " + toEmail + " | " + subject);
+	}
+
+	@Transactional(readOnly = true)
+	public NotificationPreferenceResponse preference(Authentication authentication) {
+		AppUser user = user(authentication);
+		NotificationPreference item = preferenceFor(user);
+		return toResponse(item);
+	}
+
+	@Transactional
+	public NotificationPreferenceResponse updatePreference(Authentication authentication, UpdateNotificationPreferenceRequest request) {
+		AppUser user = user(authentication);
+		NotificationPreference item = preferenceFor(user);
+		item.setBudgetAlertEmail(request.budgetAlertEmail());
+		item.setSavingsGoalEmail(request.savingsGoalEmail());
+		item.setRecurringEmail(request.recurringEmail());
+		item.setSystemEmail(request.systemEmail());
+		return toResponse(notificationPreferenceRepository.save(item));
+	}
+
+	private NotificationPreference preferenceFor(AppUser user) {
+		return notificationPreferenceRepository.findByUser_Id(user.getId()).orElseGet(() -> {
+			NotificationPreference created = new NotificationPreference();
+			created.setUser(user);
+			created.setBudgetAlertEmail(false);
+			created.setSavingsGoalEmail(false);
+			created.setRecurringEmail(false);
+			created.setSystemEmail(false);
+			return notificationPreferenceRepository.save(created);
+		});
+	}
+
+	private boolean shouldSendEmail(NotificationType type, NotificationPreference preference) {
+		return switch (type) {
+			case BUDGET_ALERT -> preference.isBudgetAlertEmail();
+			case SAVINGS_GOAL -> preference.isSavingsGoalEmail();
+			case RECURRING_APPLIED -> preference.isRecurringEmail();
+			case SYSTEM, EMAIL -> preference.isSystemEmail();
+		};
+	}
+
+	private NotificationPreferenceResponse toResponse(NotificationPreference item) {
+		return new NotificationPreferenceResponse(
+			item.isBudgetAlertEmail(),
+			item.isSavingsGoalEmail(),
+			item.isRecurringEmail(),
+			item.isSystemEmail()
+		);
 	}
 
 	private NotificationResponse toResponse(AppNotification item) {
@@ -76,5 +158,10 @@ public class NotificationService {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated");
 		}
 		return principal.id();
+	}
+
+	private AppUser user(Authentication authentication) {
+		return appUserRepository.findById(userId(authentication))
+			.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated"));
 	}
 }

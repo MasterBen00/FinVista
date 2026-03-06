@@ -6,6 +6,7 @@ import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
 import com.beniamin.finvista.insight.dto.InsightItemResponse;
 import com.beniamin.finvista.insight.dto.InsightStatusResponse;
+import com.beniamin.finvista.plan.PlanPolicyService;
 import com.beniamin.finvista.transaction.TransactionEntry;
 import com.beniamin.finvista.transaction.TransactionRepository;
 import com.beniamin.finvista.transaction.TransactionType;
@@ -41,6 +42,7 @@ public class InsightService {
 	private final TransactionRepository transactionRepository;
 	private final AppUserRepository appUserRepository;
 	private final PlanAccessService planAccessService;
+	private final PlanPolicyService planPolicyService;
 	private final List<AiProviderClient> aiProviderClients;
 	private final AiProperties aiProperties;
 	private final ObjectMapper objectMapper = new ObjectMapper();
@@ -59,7 +61,8 @@ public class InsightService {
 		AppUser user = loadUser(authentication);
 		UUID userId = user.getId();
 		UserPlan plan = effectivePlan(user);
-		enforceGuardrails(userId, plan);
+		PlanPolicyService.EffectivePolicy policy = planPolicyService.effectivePolicy(user);
+		enforceGuardrails(userId, plan, policy.aiDailyLimit());
 		LocalDate toDate = LocalDate.now(ZoneOffset.UTC);
 		LocalDate fromDate = toDate.minusDays(effectiveDays - 1L);
 
@@ -125,6 +128,7 @@ public class InsightService {
 	public InsightStatusResponse status(Authentication authentication) {
 		AppUser user = loadUser(authentication);
 		UserPlan plan = effectivePlan(user);
+		PlanPolicyService.EffectivePolicy policy = planPolicyService.effectivePolicy(user);
 		String configuredProvider = configuredProvider();
 		List<String> failoverOrder = resolveProviderOrder();
 		boolean supported = aiProviderClients.stream().anyMatch(item -> item.supports(configuredProvider));
@@ -141,7 +145,7 @@ public class InsightService {
 			cooldownSeconds(plan),
 			maxRequestsPerWindow(plan),
 			windowSeconds(plan),
-			dailyLimit(plan)
+			policy.aiDailyLimit() > 0 ? policy.aiDailyLimit() : dailyLimit(plan)
 		);
 	}
 
@@ -264,13 +268,13 @@ public class InsightService {
 		return principal;
 	}
 
-	private void enforceGuardrails(UUID userId, UserPlan plan) {
+	private void enforceGuardrails(UUID userId, UserPlan plan, int policyDailyLimit) {
 		long now = Instant.now().getEpochSecond();
 		long window = windowSeconds(plan);
 		int maxRequests = maxRequestsPerWindow(plan);
 		int cooldown = cooldownSeconds(plan);
 		long dayWindow = 86_400L;
-		int maxDailyRequests = dailyLimit(plan);
+		int maxDailyRequests = policyDailyLimit > 0 ? policyDailyLimit : dailyLimit(plan);
 		InsightCounterWindow counterWindow = userInsightBuckets.computeIfAbsent(
 			userId,
 			ignored -> new InsightCounterWindow(now, new AtomicInteger(0), 0, now, new AtomicInteger(0))

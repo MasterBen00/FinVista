@@ -230,10 +230,19 @@ Auth rate limit (IP + path bucket):
 - `GET /api/billing/plan`
   - returns current user profile with plan (`FREE` or `PRO`)
 
-- `POST /api/billing/upgrade`
-  - mock upgrade endpoint for current user (`FREE` -> `PRO`)
-  - can be disabled by config
-  - returns updated user profile
+- `POST /api/billing/checkout-session`
+  - body: `{ plan: "PRO" }`
+  - creates provider checkout session and returns checkout URL/session metadata
+  - used by UI upgrade flow
+
+- `POST /api/billing/checkout-session/{id}/simulate-success`
+  - local/dev helper for mock provider
+  - marks checkout as paid and upgrades current user plan
+
+- `POST /api/billing/webhook/{provider}`
+  - provider webhook ingestion (`mock` now, pluggable for real provider)
+  - reconciles payment status with local checkout session
+  - CSRF-exempt endpoint for external callbacks
 
 - `POST /api/billing/downgrade`
   - mock downgrade endpoint (`PRO` -> `FREE`)
@@ -342,37 +351,81 @@ Auth rate limit (IP + path bucket):
   - `PRO` only
   - owner-only
 
+- `PUT /api/households/{householdId}/members/{memberUserId}/permissions`
+  - body: `{ canViewTransactions, canViewReports, canViewBudgets }`
+  - updates member-level access toggles
+  - `PRO` only
+  - owner-only
+
 - `GET /api/households/{householdId}/shared/transactions`
   - shared transactions for household members
   - query: `month`, `year`, `page`, `size`
-  - member or owner access required
+  - member or owner access required + `canViewTransactions`
   - `PRO` only
 
 - `GET /api/households/{householdId}/shared/reports/summary`
   - shared summary report for household members
   - query: `month`, `year` or custom range
-  - member or owner access required
+  - member or owner access required + `canViewReports`
   - `PRO` only
 
 - `GET /api/households/{householdId}/shared/budgets/status`
   - shared budget status across household members
   - query: `month`, `year`
-  - member or owner access required
+  - member or owner access required + `canViewBudgets`
   - `PRO` only
 
 ### Notifications
 
 - `GET /api/notifications`
+  - optional query:
+    - `type` (`BUDGET_ALERT|RECURRING_APPLIED|SAVINGS_GOAL|SYSTEM|EMAIL`)
+    - `unreadOnly` (`true|false`)
   - returns list of `NotificationResponse`
 
 - `POST /api/notifications/{id}/read`
   - marks notification as read
   - returns `204`
 
+- `GET /api/notifications/preferences`
+  - returns user email notification preferences
+
+- `PUT /api/notifications/preferences`
+  - body: `{ budgetAlertEmail, savingsGoalEmail, recurringEmail, systemEmail }`
+  - updates user email notification preferences
+
+- `POST /api/notifications/email/send`
+  - body: `NotificationEmailStubRequest`
+  - sends manual email via configured provider
+  - returns `204`
+
 - `POST /api/notifications/email-stub`
   - body: `NotificationEmailStubRequest`
-  - sends notification email via configured provider
+  - compatibility alias of `/api/notifications/email/send`
   - returns `204`
+
+### Email Webhook
+
+- `POST /api/email/webhook/{provider}`
+  - provider email event callback (`delivered`, `bounced`, `failed`)
+  - updates email delivery tracking
+  - optional signature header: `X-Email-Signature`
+
+### Admin Plan Policy
+
+- `GET /api/admin/plan-policy?email=user@example.com`
+  - headers: `X-Admin-Key`
+  - returns effective plan policy for user (after overrides)
+
+- `PUT /api/admin/plan-policy`
+  - headers: `X-Admin-Key`, optional `X-Admin-Email`
+  - body: `{ email, planOverride, aiInsightsEnabled, advancedReportsEnabled, familySharingEnabled, aiDailyLimit, clearOverride }`
+  - upserts or clears per-user policy override
+
+### Ops Retention
+
+- `GET /api/system/ops/retention-status`
+  - returns retention windows and configured backup policy summary
 
 ### CSV Import + Templates
 
@@ -396,7 +449,11 @@ Auth rate limit (IP + path bucket):
   - `app.security.jwt.cookie-secure`
 
 - Billing:
-  - `app.billing.upgrade-mock-enabled`
+  - `app.billing.provider`
+  - `app.billing.webhook-secret`
+  - `app.billing.return-base-url`
+  - `app.billing.currency`
+  - `app.billing.pro-monthly-price`
 
 - AI:
   - `app.ai.provider` (`groq|openai|gemini|ollama`)
@@ -413,14 +470,29 @@ Auth rate limit (IP + path bucket):
 
 - Mail:
   - `app.mail.provider` (`console|smtp|resend|sendgrid`)
+  - `app.mail.failover-order`
+  - `app.mail.webhook-secret`
   - `app.mail.from`
-  - `app.mail.retry.max-attempts`
+  - `app.mail.retries`
   - `app.mail.retry.backoff-ms`
-  - `app.mail.reset-link-base-url`
+  - `app.mail.reset-link-base`
   - `app.mail.resend.base-url`
   - `app.mail.resend.api-key`
   - `app.mail.sendgrid.base-url`
   - `app.mail.sendgrid.api-key`
+
+- Plan Policy:
+  - `app.plan.admin-key`
+  - `app.plan.free.*`
+  - `app.plan.pro.*`
+
+- Ops:
+  - `app.ops.retention-cron`
+  - `app.ops.audit-log-retention-days`
+  - `app.ops.webhook-retention-days`
+  - `app.ops.email-delivery-retention-days`
+  - `app.ops.password-reset-retention-days`
+  - `app.ops.backup-policy`
 
 - Currency:
   - `app.currency.enabled`

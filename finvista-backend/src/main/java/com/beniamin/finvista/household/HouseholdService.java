@@ -1,16 +1,20 @@
 package com.beniamin.finvista.household;
 
 import com.beniamin.finvista.auth.security.UserPrincipal;
+import com.beniamin.finvista.audit.AuditService;
+import com.beniamin.finvista.audit.AuditStatus;
 import com.beniamin.finvista.common.ApiException;
 import com.beniamin.finvista.household.dto.HouseholdAddMemberRequest;
 import com.beniamin.finvista.household.dto.HouseholdCreateRequest;
 import com.beniamin.finvista.household.dto.HouseholdMemberResponse;
 import com.beniamin.finvista.household.dto.HouseholdResponse;
+import com.beniamin.finvista.household.dto.UpdateHouseholdMemberPermissionRequest;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
 import com.beniamin.finvista.user.PlanAccessService;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,6 +30,7 @@ public class HouseholdService {
 	private final AppUserRepository appUserRepository;
 	private final PlanAccessService planAccessService;
 	private final HouseholdAccessService householdAccessService;
+	private final AuditService auditService;
 
 	@Transactional(readOnly = true)
 	public List<HouseholdResponse> list(Authentication authentication) {
@@ -48,7 +53,20 @@ public class HouseholdService {
 		owner.setHousehold(saved);
 		owner.setUser(user);
 		owner.setRole(HouseholdRole.OWNER);
+		owner.setCanViewTransactions(true);
+		owner.setCanViewReports(true);
+		owner.setCanViewBudgets(true);
 		householdMemberRepository.save(owner);
+		auditService.log(
+			user.getId(),
+			user.getEmail(),
+			"HOUSEHOLD_CREATED",
+			"HOUSEHOLD",
+			saved.getId().toString(),
+			AuditStatus.SUCCESS,
+			"Household created",
+			Map.of("name", saved.getName())
+		);
 		return toResponse(saved.getId());
 	}
 
@@ -65,7 +83,21 @@ public class HouseholdService {
 		member.setHousehold(household);
 		member.setUser(target);
 		member.setRole(HouseholdRole.MEMBER);
+		member.setCanViewTransactions(true);
+		member.setCanViewReports(true);
+		member.setCanViewBudgets(true);
 		householdMemberRepository.save(member);
+		AppUser actor = user(authentication);
+		auditService.log(
+			actor.getId(),
+			actor.getEmail(),
+			"HOUSEHOLD_MEMBER_ADDED",
+			"HOUSEHOLD",
+			household.getId().toString(),
+			AuditStatus.SUCCESS,
+			"Member added",
+			Map.of("memberEmail", target.getEmail())
+		);
 		return toResponse(household.getId());
 	}
 
@@ -79,6 +111,54 @@ public class HouseholdService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Owner cannot be removed");
 		}
 		householdMemberRepository.delete(member);
+		AppUser actor = user(authentication);
+		auditService.log(
+			actor.getId(),
+			actor.getEmail(),
+			"HOUSEHOLD_MEMBER_REMOVED",
+			"HOUSEHOLD",
+			householdId.toString(),
+			AuditStatus.SUCCESS,
+			"Member removed",
+			Map.of("memberUserId", memberUserId.toString())
+		);
+	}
+
+	@Transactional
+	public HouseholdResponse updateMemberPermissions(
+		Authentication authentication,
+		UUID householdId,
+		UUID memberUserId,
+		UpdateHouseholdMemberPermissionRequest request
+	) {
+		planAccessService.requirePro(authentication, "family_sharing", "Family sharing");
+		householdAccessService.ensureOwner(authentication, householdId);
+		HouseholdMember member = householdMemberRepository.findByHousehold_IdAndUser_Id(householdId, memberUserId)
+			.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND", "Member not found"));
+		if (member.getRole() == HouseholdRole.OWNER) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Owner permissions cannot be modified");
+		}
+		member.setCanViewTransactions(request.canViewTransactions());
+		member.setCanViewReports(request.canViewReports());
+		member.setCanViewBudgets(request.canViewBudgets());
+		householdMemberRepository.save(member);
+		AppUser actor = user(authentication);
+		auditService.log(
+			actor.getId(),
+			actor.getEmail(),
+			"HOUSEHOLD_MEMBER_PERMISSIONS_UPDATED",
+			"HOUSEHOLD",
+			householdId.toString(),
+			AuditStatus.SUCCESS,
+			"Member permissions updated",
+			Map.of(
+				"memberUserId", memberUserId.toString(),
+				"canViewTransactions", request.canViewTransactions(),
+				"canViewReports", request.canViewReports(),
+				"canViewBudgets", request.canViewBudgets()
+			)
+		);
+		return toResponse(householdId);
 	}
 
 	private HouseholdResponse toResponse(UUID householdId) {
@@ -90,6 +170,9 @@ public class HouseholdService {
 				member.getUser().getEmail(),
 				member.getUser().getFullName(),
 				member.getRole(),
+				member.isCanViewTransactions(),
+				member.isCanViewReports(),
+				member.isCanViewBudgets(),
 				member.getCreatedAt()
 			))
 			.toList();

@@ -57,7 +57,7 @@ public class HouseholdSharingService {
 		int size
 	) {
 		planAccessService.requirePro(authentication, "family_sharing", "Family sharing");
-		householdAccessService.ensureMember(authentication, householdId);
+		householdAccessService.ensureCanViewTransactions(authentication, householdId);
 		validateFilters(month, year, page, size);
 
 		List<UUID> memberIds = householdAccessService.memberUserIds(householdId);
@@ -108,7 +108,7 @@ public class HouseholdSharingService {
 		Integer year
 	) {
 		planAccessService.requirePro(authentication, "family_sharing", "Family sharing");
-		householdAccessService.ensureMember(authentication, householdId);
+		householdAccessService.ensureCanViewReports(authentication, householdId);
 		List<UUID> memberIds = householdAccessService.memberUserIds(householdId);
 		return reportService.summaryForUsers(authentication, memberIds, fromDate, toDate, month, year);
 	}
@@ -121,7 +121,7 @@ public class HouseholdSharingService {
 		Integer year
 	) {
 		planAccessService.requirePro(authentication, "family_sharing", "Family sharing");
-		householdAccessService.ensureMember(authentication, householdId);
+		householdAccessService.ensureCanViewBudgets(authentication, householdId);
 		YearMonth ym = resolveYearMonth(month, year);
 		List<UUID> memberIds = householdAccessService.memberUserIds(householdId);
 		List<BudgetPlan> plans = budgetPlanRepository.findByUser_IdInAndYearAndMonthOrderByCategoryAsc(

@@ -2,6 +2,7 @@ package com.beniamin.finvista.user;
 
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
+import com.beniamin.finvista.plan.PlanPolicyService;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PlanAccessService {
 	private final AppUserRepository appUserRepository;
+	private final PlanPolicyService planPolicyService;
 
 	@Transactional(readOnly = true)
 	public AppUser requireUser(Authentication authentication) {
@@ -23,23 +25,17 @@ public class PlanAccessService {
 
 	@Transactional(readOnly = true)
 	public UserPlan effectivePlan(Authentication authentication) {
-		return effectivePlan(requireUser(authentication));
+		return planPolicyService.effectivePolicy(requireUser(authentication)).effectivePlan();
 	}
 
 	public UserPlan effectivePlan(AppUser user) {
-		return user.getPlan() == null ? UserPlan.FREE : user.getPlan();
+		return planPolicyService.effectivePolicy(user).effectivePlan();
 	}
 
 	@Transactional(readOnly = true)
 	public void requirePro(Authentication authentication, String featureCode, String featureLabel) {
 		AppUser user = requireUser(authentication);
-		if (effectivePlan(user) != UserPlan.PRO) {
-			throw new ApiException(
-				HttpStatus.PAYMENT_REQUIRED,
-				"PLAN_UPGRADE_REQUIRED",
-				featureLabel + " is available on Pro plan. Upgrade required. (" + featureCode + ")"
-			);
-		}
+		planPolicyService.requireFeature(planPolicyService.effectivePolicy(user), featureCode, featureLabel);
 	}
 
 	private UserPrincipal requirePrincipal(Authentication authentication) {

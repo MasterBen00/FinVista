@@ -8,3 +8,10 @@ export interface AppNotification {
   readAt: string | null
   createdAt: string
 }
+
+export interface NotificationPreference {
+  budgetAlertEmail: boolean
+  savingsGoalEmail: boolean
+  recurringEmail: boolean
+  systemEmail: boolean
+}

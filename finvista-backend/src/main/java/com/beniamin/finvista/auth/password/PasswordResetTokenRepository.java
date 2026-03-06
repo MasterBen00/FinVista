@@ -9,4 +9,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetToken, UUID> {
 	Optional<PasswordResetToken> findByTokenHashAndUsedAtIsNullAndExpiresAtAfter(String tokenHash, Instant now);
 	List<PasswordResetToken> findByUser_IdAndUsedAtIsNull(UUID userId);
+	long deleteByExpiresAtBefore(Instant cutoff);
 }

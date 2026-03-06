@@ -1,4 +1,4 @@
-import type { InsightItem } from '~/types/insight'
+import type { InsightItem, InsightStatus } from '~/types/insight'
 import { useApi } from '~/composables/useApi'
 
 export const useInsightApi = () => {
@@ -9,5 +9,8 @@ export const useInsightApi = () => {
       query: { days }
     })
 
-  return { getInsights }
+  const getInsightStatus = () =>
+    apiFetch<InsightStatus>('/api/insights/status')
+
+  return { getInsights, getInsightStatus }
 }

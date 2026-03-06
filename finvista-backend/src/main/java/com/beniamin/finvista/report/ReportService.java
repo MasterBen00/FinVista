@@ -168,6 +168,7 @@ public class ReportService {
 		return new ReportSummaryResponse(
 			dateRange.fromDate(),
 			dateRange.toDate(),
+			defaultCurrency,
 			income,
 			expense,
 			netAmount,

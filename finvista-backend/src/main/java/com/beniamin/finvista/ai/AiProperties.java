@@ -6,11 +6,19 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record AiProperties(
 	String provider,
 	int timeoutSeconds,
+	GuardrailProperties guardrail,
 	ProviderProperties groq,
 	ProviderProperties openai,
 	ProviderProperties ollama,
 	GeminiProperties gemini
 ) {
+	public record GuardrailProperties(
+		int cooldownSeconds,
+		int maxRequestsPerWindow,
+		int windowSeconds
+	) {
+	}
+
 	public record ProviderProperties(
 		String baseUrl,
 		String apiKey,

@@ -13,6 +13,7 @@ export interface ReportCategoryTotal {
 export interface ReportSummary {
   fromDate: string
   toDate: string
+  summaryCurrency: string
   totalIncome: string
   totalExpense: string
   netAmount: string

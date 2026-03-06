@@ -24,6 +24,15 @@ Optional settings:
 - Dashboard/report conversion uses stored rates by transaction date.
 - If live rates are unavailable, backend falls back to fixed-rate conversion.
 
+## Observability
+
+- Backend status endpoint:
+  - `GET /api/system/currency-sync/status`
+  - returns enabled flag, provider URL, base currency, last rate date, last successful sync time, and last error.
+- Frontend debug page:
+  - `/dev/system`
+  - includes currency sync status card (no direct DB access needed).
+
 ## User Currency Change
 
 Users can change app default currency from **Profile** page (`/profile`) using the currency dropdown and save.

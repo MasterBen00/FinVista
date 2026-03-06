@@ -39,5 +39,11 @@ public interface TransactionMapper {
 		if (target.getNotes() != null) {
 			target.setNotes(target.getNotes().trim());
 		}
+		if (target.getFromAccount() != null) {
+			target.setFromAccount(target.getFromAccount().trim());
+		}
+		if (target.getToAccount() != null) {
+			target.setToAccount(target.getToAccount().trim());
+		}
 	}
 }

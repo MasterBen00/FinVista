@@ -90,6 +90,7 @@ public class TransactionService {
 	@Transactional
 	public TransactionResponse create(Authentication authentication, CreateTransactionRequest request) {
 		AppUser user = requireUser(authentication);
+		validateTransferAccounts(request.type(), request.fromAccount(), request.toAccount());
 		TransactionEntry entry = transactionMapper.toEntity(request);
 		entry.setUser(user);
 		return transactionMapper.toResponse(transactionRepository.save(entry));
@@ -98,6 +99,7 @@ public class TransactionService {
 	@Transactional
 	public TransactionResponse update(Authentication authentication, UUID id, UpdateTransactionRequest request) {
 		TransactionEntry entry = findOwnedTransaction(authentication, id);
+		validateTransferAccounts(request.type(), request.fromAccount(), request.toAccount());
 		transactionMapper.update(entry, request);
 		return transactionMapper.toResponse(transactionRepository.save(entry));
 	}
@@ -222,5 +224,27 @@ public class TransactionService {
 			return base;
 		}
 		return base.and(candidate);
+	}
+
+	private void validateTransferAccounts(TransactionType type, String fromAccount, String toAccount) {
+		if (type != TransactionType.TRANSFER) {
+			return;
+		}
+		String from = fromAccount == null ? "" : fromAccount.trim();
+		String to = toAccount == null ? "" : toAccount.trim();
+		if (from.isBlank() || to.isBlank()) {
+			throw new ApiException(
+				HttpStatus.BAD_REQUEST,
+				"VALIDATION_ERROR",
+				"Transfer transactions require both fromAccount and toAccount"
+			);
+		}
+		if (from.equalsIgnoreCase(to)) {
+			throw new ApiException(
+				HttpStatus.BAD_REQUEST,
+				"VALIDATION_ERROR",
+				"fromAccount and toAccount must be different for transfer"
+			);
+		}
 	}
 }

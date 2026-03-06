@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Category } from '~/types/category'
 import type { DashboardSummary } from '~/types/dashboard'
-import type { InsightItem } from '~/types/insight'
+import type { InsightItem, InsightStatus } from '~/types/insight'
 import type { Transaction, TransactionPayload, TransactionType } from '~/types/transaction'
 import {
   ArcElement,
@@ -24,12 +24,13 @@ const toast = useToast()
 const { getSummary } = useDashboardApi()
 const { listCategories } = useCategoryApi()
 const { createTransaction } = useTransactionApi()
-const { getInsights } = useInsightApi()
+const { getInsights, getInsightStatus } = useInsightApi()
 
 const loading = ref(true)
 const submitting = ref(false)
 const insightsLoading = ref(false)
 const insightsRequested = ref(false)
+const insightStatus = ref<InsightStatus | null>(null)
 const summary = ref<DashboardSummary | null>(null)
 const categories = ref<Category[]>([])
 const insights = ref<InsightItem[]>([])
@@ -42,6 +43,8 @@ const form = reactive({
   category: '',
   description: '',
   notes: '',
+  fromAccount: '',
+  toAccount: '',
   transactionDate: new Date().toISOString().slice(0, 10)
 })
 
@@ -152,6 +155,8 @@ const resetForm = () => {
   form.category = ''
   form.description = ''
   form.notes = ''
+  form.fromAccount = ''
+  form.toAccount = ''
   form.transactionDate = new Date().toISOString().slice(0, 10)
 }
 
@@ -162,6 +167,8 @@ const toPayload = (): TransactionPayload => ({
   category: form.category.trim(),
   description: form.description.trim(),
   notes: form.notes.trim(),
+  fromAccount: form.fromAccount.trim(),
+  toAccount: form.toAccount.trim(),
   transactionDate: form.transactionDate
 })
 
@@ -203,10 +210,28 @@ const loadInsights = async () => {
   }
 }
 
+const loadInsightStatus = async () => {
+  try {
+    insightStatus.value = await getInsightStatus()
+  } catch {
+    insightStatus.value = null
+  }
+}
+
 const submitQuickAdd = async () => {
   if (!form.category.trim() || !form.amount || Number(form.amount) <= 0 || !form.transactionDate) {
     toast.add({ title: 'Invalid transaction', description: 'Category, amount, and date are required.', color: 'error' })
     return
+  }
+  if (form.type === 'TRANSFER') {
+    if (!form.fromAccount.trim() || !form.toAccount.trim()) {
+      toast.add({ title: 'Transfer account required', description: 'Fill both from and to account.', color: 'error' })
+      return
+    }
+    if (form.fromAccount.trim().toLowerCase() === form.toAccount.trim().toLowerCase()) {
+      toast.add({ title: 'Invalid transfer accounts', description: 'From and to account must be different.', color: 'error' })
+      return
+    }
   }
   submitting.value = true
   try {
@@ -222,7 +247,7 @@ const submitQuickAdd = async () => {
   }
 }
 
-await loadDashboard()
+await Promise.all([loadDashboard(), loadInsightStatus()])
 </script>
 
 <template>
@@ -314,7 +339,15 @@ await loadDashboard()
     <UCard>
       <template #header>
         <div class="flex items-center justify-between">
-          <h2 class="text-lg font-semibold">AI Insights</h2>
+          <div class="space-y-1">
+            <h2 class="text-lg font-semibold">AI Insights</h2>
+            <p v-if="insightStatus" class="text-xs text-muted">
+              Provider: {{ insightStatus.provider }} ·
+              <span :class="insightStatus.healthy ? 'text-emerald-500' : 'text-rose-500'">
+                {{ insightStatus.healthy ? 'Healthy' : 'Issue detected' }}
+              </span>
+            </p>
+          </div>
           <UButton size="sm" color="neutral" variant="soft" :loading="insightsLoading" @click="loadInsights">
             {{ insightsRequested ? 'Refresh Insights' : 'Load Insights' }}
           </UButton>
@@ -378,6 +411,9 @@ await loadDashboard()
               </div>
               <p class="mt-1 font-semibold">{{ formatAmount(tx) }}</p>
               <p v-if="tx.description" class="text-sm text-muted">{{ tx.description }}</p>
+              <p v-if="tx.type === 'TRANSFER' && (tx.fromAccount || tx.toAccount)" class="text-sm text-muted">
+                {{ tx.fromAccount || '-' }} -> {{ tx.toAccount || '-' }}
+              </p>
             </div>
             <span class="text-xs text-muted">{{ tx.transactionDate }}</span>
           </div>
@@ -404,6 +440,10 @@ await loadDashboard()
           <UInput v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="Amount" required />
           <UInput v-model="form.currency" maxlength="3" placeholder="Currency" required />
           <USelect v-model="form.category" :items="formCategoryItems" placeholder="Category" required />
+          <template v-if="form.type === 'TRANSFER'">
+            <UInput v-model="form.fromAccount" placeholder="From account" />
+            <UInput v-model="form.toAccount" placeholder="To account" />
+          </template>
           <UInput v-model="form.transactionDate" type="date" required />
           <UInput v-model="form.description" placeholder="Description (optional)" />
           <UTextarea v-model="form.notes" class="md:col-span-2" placeholder="Notes (optional)" :rows="3" />

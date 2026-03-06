@@ -14,6 +14,8 @@ public record TransactionResponse(
 	String category,
 	String description,
 	String notes,
+	String fromAccount,
+	String toAccount,
 	LocalDate transactionDate,
 	Instant createdAt,
 	Instant updatedAt

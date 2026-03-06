@@ -5,12 +5,14 @@ import com.beniamin.finvista.ai.AiProviderClient;
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
 import com.beniamin.finvista.insight.dto.InsightItemResponse;
+import com.beniamin.finvista.insight.dto.InsightStatusResponse;
 import com.beniamin.finvista.transaction.TransactionEntry;
 import com.beniamin.finvista.transaction.TransactionRepository;
 import com.beniamin.finvista.transaction.TransactionType;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -18,6 +20,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -33,6 +37,9 @@ public class InsightService {
 	private final List<AiProviderClient> aiProviderClients;
 	private final AiProperties aiProperties;
 	private final ObjectMapper objectMapper = new ObjectMapper();
+	private final ConcurrentHashMap<UUID, InsightCounterWindow> userInsightBuckets = new ConcurrentHashMap<>();
+	private volatile Instant lastSuccessAt;
+	private volatile String lastError;
 
 	@Transactional(readOnly = true)
 	public List<InsightItemResponse> generateInsights(Authentication authentication, Integer days) {
@@ -41,6 +48,7 @@ public class InsightService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "days must be between 30 and 90");
 		}
 		UUID userId = requirePrincipal(authentication).id();
+		enforceGuardrails(userId);
 		LocalDate toDate = LocalDate.now(ZoneOffset.UTC);
 		LocalDate fromDate = toDate.minusDays(effectiveDays - 1L);
 
@@ -66,13 +74,17 @@ public class InsightService {
 		try {
 			raw = client.generate(prompt);
 		} catch (ApiException ex) {
+			lastError = ex.getMessage();
 			throw ex;
 		} catch (Exception ex) {
 			log.warn("AI generation failed", ex);
+			lastError = ex.getMessage();
 			throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_GENERATION_FAILED", "Failed to generate insights");
 		}
 
 		List<InsightItemResponse> parsed = parseInsights(raw);
+		lastSuccessAt = Instant.now();
+		lastError = null;
 		if (parsed.isEmpty()) {
 			return List.of(new InsightItemResponse(
 				"Insight Unavailable",
@@ -82,6 +94,23 @@ public class InsightService {
 			));
 		}
 		return parsed.size() > 5 ? parsed.subList(0, 5) : parsed;
+	}
+
+	@Transactional(readOnly = true)
+	public InsightStatusResponse status() {
+		String provider = configuredProvider();
+		boolean supported = aiProviderClients.stream().anyMatch(item -> item.supports(provider));
+		boolean healthy = supported && (lastError == null || lastError.isBlank());
+		return new InsightStatusResponse(
+			provider,
+			supported,
+			healthy,
+			lastSuccessAt,
+			lastError,
+			cooldownSeconds(),
+			maxRequestsPerWindow(),
+			windowSeconds()
+		);
 	}
 
 	private String buildPrompt(List<TransactionEntry> transactions, LocalDate fromDate, LocalDate toDate) {
@@ -201,5 +230,77 @@ public class InsightService {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated");
 		}
 		return principal;
+	}
+
+	private void enforceGuardrails(UUID userId) {
+		long now = Instant.now().getEpochSecond();
+		long window = windowSeconds();
+		int maxRequests = maxRequestsPerWindow();
+		int cooldown = cooldownSeconds();
+		InsightCounterWindow counterWindow = userInsightBuckets.computeIfAbsent(
+			userId,
+			ignored -> new InsightCounterWindow(now, new AtomicInteger(0), 0)
+		);
+
+		synchronized (counterWindow) {
+			if (counterWindow.lastRequestAt > 0 && now - counterWindow.lastRequestAt < cooldown) {
+				long retryIn = cooldown - (now - counterWindow.lastRequestAt);
+				throw new ApiException(
+					HttpStatus.TOO_MANY_REQUESTS,
+					"INSIGHT_COOLDOWN",
+					"Please wait " + retryIn + " seconds before requesting new insights."
+				);
+			}
+			if (now - counterWindow.windowStart >= window) {
+				counterWindow.windowStart = now;
+				counterWindow.counter.set(0);
+			}
+			int count = counterWindow.counter.incrementAndGet();
+			if (count > maxRequests) {
+				throw new ApiException(
+					HttpStatus.TOO_MANY_REQUESTS,
+					"INSIGHT_RATE_LIMITED",
+					"Insight request limit reached. Try again in the next window."
+				);
+			}
+			counterWindow.lastRequestAt = now;
+		}
+	}
+
+	private String configuredProvider() {
+		return aiProperties.provider() == null ? "groq" : aiProperties.provider().trim().toLowerCase();
+	}
+
+	private int cooldownSeconds() {
+		if (aiProperties.guardrail() == null || aiProperties.guardrail().cooldownSeconds() <= 0) {
+			return 30;
+		}
+		return aiProperties.guardrail().cooldownSeconds();
+	}
+
+	private int maxRequestsPerWindow() {
+		if (aiProperties.guardrail() == null || aiProperties.guardrail().maxRequestsPerWindow() <= 0) {
+			return 8;
+		}
+		return aiProperties.guardrail().maxRequestsPerWindow();
+	}
+
+	private int windowSeconds() {
+		if (aiProperties.guardrail() == null || aiProperties.guardrail().windowSeconds() <= 0) {
+			return 3600;
+		}
+		return aiProperties.guardrail().windowSeconds();
+	}
+
+	private static final class InsightCounterWindow {
+		private volatile long windowStart;
+		private final AtomicInteger counter;
+		private volatile long lastRequestAt;
+
+		private InsightCounterWindow(long windowStart, AtomicInteger counter, long lastRequestAt) {
+			this.windowStart = windowStart;
+			this.counter = counter;
+			this.lastRequestAt = lastRequestAt;
+		}
 	}
 }

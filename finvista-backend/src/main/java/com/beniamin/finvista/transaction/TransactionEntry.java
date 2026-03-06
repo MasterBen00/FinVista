@@ -53,6 +53,12 @@ public class TransactionEntry {
 	@Column(columnDefinition = "TEXT")
 	private String notes;
 
+	@Column(name = "from_account", length = 60)
+	private String fromAccount;
+
+	@Column(name = "to_account", length = 60)
+	private String toAccount;
+
 	@Column(name = "transaction_date", nullable = false)
 	private LocalDate transactionDate;
 

@@ -2,6 +2,7 @@ package com.beniamin.finvista.currency;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -21,6 +22,8 @@ public class ExchangeRateSyncService {
 	private final CurrencyProperties currencyProperties;
 	private final ExchangeRateSnapshotRepository snapshotRepository;
 	private final WebClient.Builder webClientBuilder;
+	private volatile Instant lastSuccessfulSyncAt;
+	private volatile String lastError;
 
 	@Scheduled(cron = "${app.currency.sync-cron:0 15 0 * * *}")
 	@Transactional
@@ -38,10 +41,18 @@ public class ExchangeRateSyncService {
 			return;
 		}
 
-		Map<String, Object> payload = fetchRates(configuredBase);
-		Map<String, BigDecimal> rates = parseRates(payload);
-		if (rates.isEmpty()) {
-			log.warn("Exchange rate sync skipped because response had no rates");
+		Map<String, BigDecimal> rates;
+		try {
+			Map<String, Object> payload = fetchRates(configuredBase);
+			rates = parseRates(payload);
+			if (rates.isEmpty()) {
+				log.warn("Exchange rate sync skipped because response had no rates");
+				lastError = "No rates returned from provider";
+				return;
+			}
+		} catch (Exception ex) {
+			lastError = ex.getMessage();
+			log.warn("Exchange rate sync failed", ex);
 			return;
 		}
 
@@ -59,6 +70,8 @@ public class ExchangeRateSyncService {
 			snapshot.getItems().add(item);
 		}
 		snapshotRepository.save(snapshot);
+		lastSuccessfulSyncAt = Instant.now();
+		lastError = null;
 		log.info("Synced exchange rates for {} with {} currencies", date, rates.size());
 	}
 
@@ -124,5 +137,13 @@ public class ExchangeRateSyncService {
 			return "USD";
 		}
 		return currency.trim().toUpperCase(Locale.ROOT);
+	}
+
+	public Instant lastSuccessfulSyncAt() {
+		return lastSuccessfulSyncAt;
+	}
+
+	public String lastError() {
+		return lastError;
 	}
 }

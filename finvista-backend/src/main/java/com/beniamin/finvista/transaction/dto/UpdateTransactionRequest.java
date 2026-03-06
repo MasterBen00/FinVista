@@ -16,6 +16,8 @@ public record UpdateTransactionRequest(
 	@NotBlank @Size(max = 60) String category,
 	@Size(max = 255) String description,
 	@Size(max = 2000) String notes,
+	@Size(max = 60) String fromAccount,
+	@Size(max = 60) String toAccount,
 	@NotNull LocalDate transactionDate
 ) {
 }

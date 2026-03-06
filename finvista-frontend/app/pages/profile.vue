@@ -141,6 +141,9 @@ const submit = async () => {
             <span class="text-muted">Currency</span>
             <span class="font-medium">{{ form.defaultCurrency.toUpperCase() || 'BDT' }}</span>
           </div>
+          <div class="pt-2">
+            <UButton size="xs" color="neutral" variant="soft" to="/dev/system">Open system debug</UButton>
+          </div>
         </div>
       </UCard>
 

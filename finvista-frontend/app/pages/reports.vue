@@ -1,7 +1,19 @@
 <script setup lang="ts">
 import type { ReportSummary } from '~/types/report'
+import {
+  ArcElement,
+  CategoryScale,
+  Chart as ChartJS,
+  Legend,
+  LineElement,
+  LinearScale,
+  PointElement,
+  Tooltip
+} from 'chart.js'
+import { Line, Pie } from 'vue-chartjs'
 
 definePageMeta({ middleware: ['auth'] })
+ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, PointElement, LineElement)
 
 const toast = useToast()
 const { getSummary, exportCsv, exportPdf } = useReportApi()
@@ -11,6 +23,8 @@ const loading = ref(false)
 const exportingCsv = ref(false)
 const exportingPdf = ref(false)
 const summary = ref<ReportSummary | null>(null)
+
+const chartPalette = ['#10B981', '#EF4444', '#0EA5E9', '#F59E0B', '#8B5CF6', '#14B8A6', '#EC4899']
 
 const now = new Date()
 const filters = reactive({
@@ -30,8 +44,59 @@ const buildQuery = () => {
 
 const formatMoney = (value: string | number) => {
   const amount = Number(value || 0)
-  const currency = authStore.user?.defaultCurrency || 'BDT'
+  const currency = summary.value?.summaryCurrency || authStore.user?.defaultCurrency || 'BDT'
   return `${currency} ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+const categoryPieData = computed(() => ({
+  labels: (summary.value?.totalsByCategory || []).slice(0, 8).map((item) => item.category),
+  datasets: [
+    {
+      data: (summary.value?.totalsByCategory || []).slice(0, 8).map((item) => Number(item.amount)),
+      backgroundColor: chartPalette,
+      borderWidth: 0
+    }
+  ]
+}))
+
+const typeLineData = computed(() => {
+  const income = Number(summary.value?.totalIncome || 0)
+  const expense = Number(summary.value?.totalExpense || 0)
+  const net = Number(summary.value?.netAmount || 0)
+  return {
+    labels: ['Income', 'Expense', 'Net'],
+    datasets: [
+      {
+        label: 'Amount',
+        data: [income, expense, net],
+        borderColor: '#0EA5E9',
+        backgroundColor: 'rgba(14,165,233,0.2)',
+        pointBackgroundColor: ['#10B981', '#EF4444', '#0EA5E9'],
+        tension: 0.25,
+        fill: false
+      }
+    ]
+  }
+})
+
+const chartOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: {
+      labels: { color: '#94A3B8' }
+    }
+  },
+  scales: {
+    x: {
+      ticks: { color: '#94A3B8' },
+      grid: { color: 'rgba(148,163,184,0.2)' }
+    },
+    y: {
+      ticks: { color: '#94A3B8' },
+      grid: { color: 'rgba(148,163,184,0.2)' }
+    }
+  }
 }
 
 const downloadBlob = (blob: Blob, filename: string) => {
@@ -111,6 +176,9 @@ await Promise.all([authStore.fetchMe(), loadSummary()])
         <UButton :loading="loading" @click="loadSummary">Generate summary</UButton>
         <UButton color="neutral" variant="soft" :loading="exportingCsv" @click="onExportCsv">Export CSV</UButton>
         <UButton color="neutral" variant="soft" :loading="exportingPdf" @click="onExportPdf">Export PDF</UButton>
+        <UBadge color="neutral" variant="soft">
+          Summary currency: {{ summary?.summaryCurrency || authStore.user?.defaultCurrency || 'BDT' }}
+        </UBadge>
       </div>
     </UCard>
 
@@ -136,30 +204,46 @@ await Promise.all([authStore.fetchMe(), loadSummary()])
     <div class="grid gap-6 lg:grid-cols-2">
       <UCard>
         <template #header>
-          <h2 class="text-lg font-semibold">Totals by Type</h2>
+          <h2 class="text-lg font-semibold">Income vs Expense</h2>
         </template>
-        <div v-if="!summary?.totalsByType?.length" class="text-sm text-muted">No data available.</div>
-        <div v-else class="space-y-2">
-          <div v-for="item in summary.totalsByType" :key="item.type" class="flex items-center justify-between text-sm">
-            <span>{{ item.type }}</span>
-            <span class="font-medium">{{ formatMoney(item.amount) }}</span>
-          </div>
+        <div v-if="!summary" class="text-sm text-muted">No data available.</div>
+        <div v-else class="h-64">
+          <ClientOnly>
+            <Line :data="typeLineData" :options="chartOptions" />
+            <template #fallback>
+              <USkeleton class="h-full w-full" />
+            </template>
+          </ClientOnly>
         </div>
       </UCard>
 
       <UCard>
         <template #header>
-          <h2 class="text-lg font-semibold">Totals by Category</h2>
+          <h2 class="text-lg font-semibold">Top Categories</h2>
         </template>
         <div v-if="!summary?.totalsByCategory?.length" class="text-sm text-muted">No data available.</div>
-        <div v-else class="space-y-2">
-          <div v-for="item in summary.totalsByCategory.slice(0, 10)" :key="item.category" class="flex items-center justify-between text-sm">
-            <span>{{ item.category }}</span>
-            <span class="font-medium">{{ formatMoney(item.amount) }}</span>
-          </div>
+        <div v-else class="h-64">
+          <ClientOnly>
+            <Pie :data="categoryPieData" :options="{ responsive: true, maintainAspectRatio: false }" />
+            <template #fallback>
+              <USkeleton class="h-full w-full" />
+            </template>
+          </ClientOnly>
         </div>
       </UCard>
     </div>
+
+    <UCard v-if="summary?.totalsByCategory?.length">
+      <template #header>
+        <h2 class="text-lg font-semibold">Category Totals</h2>
+      </template>
+      <div class="space-y-2">
+        <div v-for="item in summary.totalsByCategory.slice(0, 10)" :key="item.category" class="flex items-center justify-between text-sm">
+          <span>{{ item.category }}</span>
+          <span class="font-medium">{{ formatMoney(item.amount) }}</span>
+        </div>
+      </div>
+    </UCard>
 
     <UCard>
       <template #header>

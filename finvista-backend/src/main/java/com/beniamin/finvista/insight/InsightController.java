@@ -1,6 +1,7 @@
 package com.beniamin.finvista.insight;
 
 import com.beniamin.finvista.insight.dto.InsightItemResponse;
+import com.beniamin.finvista.insight.dto.InsightStatusResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -22,5 +23,10 @@ public class InsightController {
 		@RequestParam(required = false) Integer days
 	) {
 		return ResponseEntity.ok(insightService.generateInsights(authentication, days));
+	}
+
+	@GetMapping("/status")
+	public ResponseEntity<InsightStatusResponse> status() {
+		return ResponseEntity.ok(insightService.status());
 	}
 }

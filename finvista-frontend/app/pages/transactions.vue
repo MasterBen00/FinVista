@@ -38,7 +38,16 @@ const form = reactive({
   category: '',
   description: '',
   notes: '',
+  fromAccount: '',
+  toAccount: '',
   transactionDate: new Date().toISOString().slice(0, 10)
+})
+
+const fieldErrors = reactive({
+  amount: '',
+  category: '',
+  transactionDate: '',
+  transfer: ''
 })
 
 const typeItems = [
@@ -76,7 +85,13 @@ const resetForm = () => {
   form.category = ''
   form.description = ''
   form.notes = ''
+  form.fromAccount = ''
+  form.toAccount = ''
   form.transactionDate = new Date().toISOString().slice(0, 10)
+  fieldErrors.amount = ''
+  fieldErrors.category = ''
+  fieldErrors.transactionDate = ''
+  fieldErrors.transfer = ''
 }
 
 const toPayload = (): TransactionPayload => ({
@@ -86,6 +101,8 @@ const toPayload = (): TransactionPayload => ({
   category: form.category.trim(),
   description: form.description.trim(),
   notes: form.notes.trim(),
+  fromAccount: form.fromAccount.trim(),
+  toAccount: form.toAccount.trim(),
   transactionDate: form.transactionDate
 })
 
@@ -144,8 +161,29 @@ const clearFilters = async () => {
 }
 
 const saveTransaction = async () => {
-  if (!form.category.trim() || !form.amount || Number(form.amount) <= 0 || !form.transactionDate) {
-    toast.add({ title: 'Invalid transaction', description: 'Category, amount, and date are required.', color: 'error' })
+  fieldErrors.amount = ''
+  fieldErrors.category = ''
+  fieldErrors.transactionDate = ''
+  fieldErrors.transfer = ''
+
+  if (!form.amount || Number(form.amount) <= 0) {
+    fieldErrors.amount = 'Enter an amount greater than 0.'
+  }
+  if (!form.category.trim()) {
+    fieldErrors.category = 'Category is required.'
+  }
+  if (!form.transactionDate) {
+    fieldErrors.transactionDate = 'Date is required.'
+  }
+  if (form.type === 'TRANSFER') {
+    if (!form.fromAccount.trim() || !form.toAccount.trim()) {
+      fieldErrors.transfer = 'Both from and to account are required for transfer.'
+    } else if (form.fromAccount.trim().toLowerCase() === form.toAccount.trim().toLowerCase()) {
+      fieldErrors.transfer = 'From and to account must be different.'
+    }
+  }
+  if (fieldErrors.amount || fieldErrors.category || fieldErrors.transactionDate || fieldErrors.transfer) {
+    toast.add({ title: 'Invalid transaction', description: 'Please fix the highlighted fields.', color: 'error' })
     return
   }
   submitting.value = true
@@ -174,6 +212,8 @@ const editTransaction = (tx: Transaction) => {
   form.category = tx.category
   form.description = tx.description || ''
   form.notes = tx.notes || ''
+  form.fromAccount = tx.fromAccount || ''
+  form.toAccount = tx.toAccount || ''
   form.transactionDate = tx.transactionDate
 }
 
@@ -237,6 +277,7 @@ await Promise.all([loadTransactions(), loadCategories()])
       <form class="grid gap-3 md:grid-cols-2" @submit.prevent="saveTransaction">
         <USelect v-model="form.type" :items="typeItems" />
         <UInput v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="Amount" required />
+        <p v-if="fieldErrors.amount" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.amount }}</p>
         <UInput
           v-model="form.currency"
           maxlength="3"
@@ -245,7 +286,14 @@ await Promise.all([loadTransactions(), loadCategories()])
           @blur="form.currency = form.currency.trim().toUpperCase()"
         />
         <USelect v-model="form.category" :items="formCategoryItems" placeholder="Select category" required />
+        <p v-if="fieldErrors.category" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.category }}</p>
+        <template v-if="form.type === 'TRANSFER'">
+          <UInput v-model="form.fromAccount" placeholder="From account (e.g. Cash)" />
+          <UInput v-model="form.toAccount" placeholder="To account (e.g. Bank)" />
+          <p v-if="fieldErrors.transfer" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.transfer }}</p>
+        </template>
         <UInput v-model="form.transactionDate" type="date" required />
+        <p v-if="fieldErrors.transactionDate" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.transactionDate }}</p>
         <UInput v-model="form.description" placeholder="Description (optional)" />
         <UTextarea v-model="form.notes" class="md:col-span-2" placeholder="Notes (optional)" :rows="3" />
         <div class="md:col-span-2 flex flex-wrap gap-2">
@@ -289,6 +337,9 @@ await Promise.all([loadTransactions(), loadCategories()])
               <p class="font-semibold">{{ formatAmount(tx) }}</p>
               <p v-if="tx.description" class="text-sm text-muted">{{ tx.description }}</p>
               <p v-if="tx.notes" class="text-sm text-muted">{{ tx.notes }}</p>
+              <p v-if="tx.type === 'TRANSFER' && (tx.fromAccount || tx.toAccount)" class="text-sm text-muted">
+                {{ tx.fromAccount || '-' }} -> {{ tx.toAccount || '-' }}
+              </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs text-muted">{{ tx.transactionDate }}</span>

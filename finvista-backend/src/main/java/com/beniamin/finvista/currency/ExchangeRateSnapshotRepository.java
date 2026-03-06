@@ -13,5 +13,7 @@ public interface ExchangeRateSnapshotRepository extends JpaRepository<ExchangeRa
 		LocalDate rateDate
 	);
 
+	Optional<ExchangeRateSnapshot> findFirstByBaseCurrencyOrderByRateDateDesc(String baseCurrency);
+
 	boolean existsByBaseCurrencyAndRateDate(String baseCurrency, LocalDate rateDate);
 }

@@ -8,6 +8,7 @@ import java.util.List;
 public record ReportSummaryResponse(
 	LocalDate fromDate,
 	LocalDate toDate,
+	String summaryCurrency,
 	BigDecimal totalIncome,
 	BigDecimal totalExpense,
 	BigDecimal netAmount,

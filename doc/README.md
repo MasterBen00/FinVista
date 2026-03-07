@@ -17,6 +17,8 @@ This folder is the source of truth for what has been implemented so far.
 - `PRODUCT_EXCELLENCE.md`: onboarding/AI depth/pro reporting/mobile growth-layer implementation
 - `OPERATIONS_RUNBOOK.md`: operations checks, incident playbooks, release checklist
 - `MONITORING_ALERTING.md`: metrics/alerts baseline for production observability
+- `HOSTINGER_PROD_DEPLOY.md`: production deployment checklist for Hostinger (env, security gates, smoke tests)
+- `DB_MIGRATION_VPS_TO_MANAGED.md`: step-by-step migration runbook from self-hosted VPS Postgres to managed Postgres
 - `GO_TO_MARKET_CHECKLIST.md`: pricing/legal/support readiness before launch
 - `OFFLINE_ANALYTICS_E2E.md`: offline queue hardening, product analytics pipeline, and Playwright E2E setup
 - `UPDATES_2026_03_07.md`: remember-me auth, notification subscription APIs, receipt links, budget recommendations, referral rewards

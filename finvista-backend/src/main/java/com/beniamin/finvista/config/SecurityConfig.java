@@ -85,7 +85,13 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/api/billing/pricing").permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/info").permitAll()
-				.requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
+				.requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+					.access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+						securityProperties.publicPrometheus()
+							|| (authentication.get() != null
+								&& authentication.get().isAuthenticated()
+								&& authentication.get().getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))
+					))
 				.requestMatchers("/api/admin/**").hasRole("ADMIN")
 				.anyRequest().authenticated()
 			)

@@ -73,3 +73,11 @@ bun run preview
 ```
 
 Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+
+## Environment
+
+Copy `.env.example` to `.env` (or set equivalent host env var):
+
+```bash
+NUXT_PUBLIC_API_BASE_URL=https://api.your-domain.com
+```

@@ -51,6 +51,8 @@ export const useApi = () => {
 
   const statusCodeOf = (error: any) =>
     Number(error?.statusCode || error?.status || error?.response?.status || 0)
+  const errorCodeOf = (error: any) =>
+    String(error?.data?.code || '')
 
   const shouldSkipRefresh = (path: string) =>
     path.startsWith('/api/auth/login') ||
@@ -118,7 +120,9 @@ export const useApi = () => {
         throw error
       }
       const code = statusCodeOf(error)
-      if (code === 401 && !_authRetry && !shouldSkipRefresh(path)) {
+      const errorCode = errorCodeOf(error)
+      const authFailure = code === 401 || code === 403 || errorCode === 'UNAUTHORIZED' || errorCode === 'INVALID_TOKEN' || errorCode === 'STALE_REFRESH_TOKEN'
+      if (authFailure && !_authRetry && !shouldSkipRefresh(path)) {
         try {
           await refreshAccessToken()
           return await apiFetch<T>(path, {
@@ -127,8 +131,18 @@ export const useApi = () => {
           })
         } catch (refreshError: any) {
           const refreshCode = statusCodeOf(refreshError)
-          if (refreshCode === 401) {
+          const refreshErrorCode = errorCodeOf(refreshError)
+          const refreshAuthFailure = refreshCode === 401 || refreshCode === 403 || refreshErrorCode === 'UNAUTHORIZED' || refreshErrorCode === 'INVALID_TOKEN'
+          if (refreshAuthFailure) {
             try {
+              // Re-issue CSRF token then retry once more to tolerate edge auth/CSRF timing.
+              await $fetch('/api/auth/csrf', {
+                baseURL: apiBaseUrl,
+                credentials: 'include',
+                headers: {
+                  ...(ssrHeaders || {})
+                }
+              })
               await new Promise((resolve) => setTimeout(resolve, 120))
               await refreshAccessToken()
               return await apiFetch<T>(path, {

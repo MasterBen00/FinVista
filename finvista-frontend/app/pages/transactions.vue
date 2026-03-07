@@ -13,6 +13,10 @@ const { listCategories } = useCategoryApi()
 const loading = ref(false)
 const submitting = ref(false)
 const editingId = ref<string | null>(null)
+const loadError = ref('')
+const lastLoadedAt = ref<string | null>(null)
+const deleteModalOpen = ref(false)
+const pendingDeleteId = ref<string | null>(null)
 const ALL_TYPES = 'ALL' as const
 const ALL_CATEGORIES = 'ALL' as const
 
@@ -45,6 +49,13 @@ const form = reactive({
   toAccount: '',
   transactionDate: new Date().toISOString().slice(0, 10)
 })
+
+const quickTemplates = [
+  { label: 'Lunch', type: 'EXPENSE' as TransactionType, category: 'Food', amount: '250', description: 'Lunch' },
+  { label: 'Ride', type: 'EXPENSE' as TransactionType, category: 'Transport', amount: '180', description: 'Ride fare' },
+  { label: 'Mobile Recharge', type: 'EXPENSE' as TransactionType, category: 'Mobile Recharge', amount: '300', description: 'Phone recharge' },
+  { label: 'Client Payment', type: 'INCOME' as TransactionType, category: 'Freelance', amount: '5000', description: 'Client payment' }
+] as const
 
 const filterDateFromValue = computed<DateValue | undefined>({
   get: () => (filters.dateFrom ? parseDate(filters.dateFrom) : undefined),
@@ -154,13 +165,16 @@ const buildQuery = () => {
 
 const loadTransactions = async () => {
   loading.value = true
+  loadError.value = ''
   try {
     const page = await listTransactions(buildQuery())
     transactions.value = page.items
     totalElements.value = page.totalElements
     totalPages.value = page.totalPages
+    lastLoadedAt.value = new Date().toISOString()
   } catch (error: any) {
-    toast.add({ title: 'Failed to load transactions', description: error?.message || 'Try again', color: 'error' })
+    loadError.value = error?.message || 'Try again'
+    toast.add({ title: 'Failed to load transactions', description: loadError.value, color: 'error' })
   } finally {
     loading.value = false
   }
@@ -226,6 +240,17 @@ const saveTransaction = async () => {
       await createTransaction(toPayload())
       toast.add({ title: 'Transaction added' })
     }
+    if (import.meta.client) {
+      localStorage.setItem(
+        'finvista_tx_defaults',
+        JSON.stringify({
+          type: form.type,
+          category: form.category,
+          currency: form.currency.trim().toUpperCase(),
+          transactionDate: form.transactionDate
+        })
+      )
+    }
     resetForm()
     await loadTransactions()
   } catch (error: any) {
@@ -250,15 +275,28 @@ const editTransaction = (tx: Transaction) => {
 }
 
 const removeTransaction = async (id: string) => {
-  const ok = confirm('Delete this transaction?')
-  if (!ok) return
+  pendingDeleteId.value = id
+  deleteModalOpen.value = true
+}
+
+const confirmDeleteTransaction = async () => {
+  if (!pendingDeleteId.value) return
   try {
-    await deleteTransaction(id)
+    await deleteTransaction(pendingDeleteId.value)
     toast.add({ title: 'Transaction deleted' })
+    deleteModalOpen.value = false
+    pendingDeleteId.value = null
     await loadTransactions()
   } catch (error: any) {
     toast.add({ title: 'Delete failed', description: error?.message || 'Try again', color: 'error' })
   }
+}
+
+const applyTemplate = (item: typeof quickTemplates[number]) => {
+  form.type = item.type
+  form.category = item.category
+  form.amount = item.amount
+  form.description = item.description
 }
 
 const previousPage = async () => {
@@ -277,13 +315,31 @@ const formatAmount = (tx: Transaction) =>
   `${tx.currency} ${Number(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 await Promise.all([loadTransactions(), loadCategories()])
+
+onMounted(() => {
+  if (!import.meta.client) return
+  try {
+    const raw = localStorage.getItem('finvista_tx_defaults')
+    if (!raw) return
+    const parsed = JSON.parse(raw)
+    if (parsed?.type) form.type = parsed.type
+    if (parsed?.category) form.category = parsed.category
+    if (parsed?.currency) form.currency = parsed.currency
+    if (parsed?.transactionDate) form.transactionDate = parsed.transactionDate
+  } catch {
+    // noop
+  }
+})
 </script>
 
 <template>
   <div class="space-y-6">
     <UCard>
       <template #header>
-        <h1 class="text-xl font-semibold">Transactions</h1>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h1 class="text-xl font-semibold">Transactions</h1>
+          <AppFreshnessBadge :at="lastLoadedAt" label="Synced" />
+        </div>
       </template>
       <div class="grid gap-3 md:grid-cols-3">
         <UInput v-model="filters.search" placeholder="Search description/notes" />
@@ -320,6 +376,18 @@ await Promise.all([loadTransactions(), loadCategories()])
       <template #header>
         <h2 class="text-lg font-semibold">{{ editingId ? 'Edit transaction' : 'Add transaction' }}</h2>
       </template>
+      <div class="mb-3 flex flex-wrap gap-2">
+        <UButton
+          v-for="item in quickTemplates"
+          :key="item.label"
+          size="xs"
+          color="neutral"
+          variant="soft"
+          @click="applyTemplate(item)"
+        >
+          {{ item.label }}
+        </UButton>
+      </div>
       <form class="grid gap-3 md:grid-cols-2" @submit.prevent="saveTransaction">
         <USelect v-model="form.type" :items="typeItems" />
         <UInput v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="Amount" required />
@@ -355,6 +423,11 @@ await Promise.all([loadTransactions(), loadCategories()])
           <UButton v-if="editingId" type="button" color="neutral" variant="soft" @click="resetForm">Cancel edit</UButton>
         </div>
       </form>
+      <div class="sticky bottom-0 mt-3 border-t border-default bg-default/90 py-2 backdrop-blur md:hidden">
+        <UButton block :loading="submitting" @click="saveTransaction">
+          {{ editingId ? 'Update transaction' : 'Save transaction' }}
+        </UButton>
+      </div>
     </UCard>
 
     <UCard>
@@ -365,7 +438,14 @@ await Promise.all([loadTransactions(), loadCategories()])
         </div>
       </template>
 
-      <div v-if="loading" class="space-y-2">
+      <AppErrorState
+        v-if="loadError && !loading"
+        title="Could not load transactions"
+        :description="loadError"
+        @retry="loadTransactions"
+      />
+
+      <div v-else-if="loading" class="space-y-2">
         <USkeleton class="h-16 w-full" />
         <USkeleton class="h-16 w-full" />
       </div>
@@ -421,5 +501,17 @@ await Promise.all([loadTransactions(), loadCategories()])
         <UButton size="sm" color="neutral" variant="soft" :disabled="filters.page + 1 >= totalPages" @click="nextPage">Next</UButton>
       </div>
     </UCard>
+
+    <UModal v-model:open="deleteModalOpen" title="Delete transaction">
+      <template #body>
+        <p class="text-sm text-muted">This action cannot be undone. Delete this transaction?</p>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="soft" @click="deleteModalOpen = false">Cancel</UButton>
+          <UButton color="error" @click="confirmDeleteTransaction">Delete</UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

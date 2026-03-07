@@ -30,6 +30,10 @@ const schedules = ref<ReportSchedule[]>([])
 const schedulesLoading = ref(false)
 const creatingSchedule = ref(false)
 const upgrading = ref(false)
+const loadError = ref('')
+const lastLoadedAt = ref<string | null>(null)
+const deleteModalOpen = ref(false)
+const pendingDeleteScheduleId = ref<string | null>(null)
 const isPro = computed(() => authStore.user?.plan === 'PRO')
 const modeItems = computed(() =>
   isPro.value
@@ -136,10 +140,13 @@ const loadSummary = async () => {
     return
   }
   loading.value = true
+  loadError.value = ''
   try {
     summary.value = await getSummary(buildQuery())
+    lastLoadedAt.value = new Date().toISOString()
   } catch (error: any) {
-    toast.add({ title: 'Failed to load report', description: error?.message || 'Try again', color: 'error' })
+    loadError.value = error?.message || 'Try again'
+    toast.add({ title: 'Failed to load report', description: loadError.value, color: 'error' })
   } finally {
     loading.value = false
   }
@@ -234,10 +241,18 @@ const submitSchedule = async () => {
   }
 }
 
-const removeSchedule = async (id: string) => {
+const removeSchedule = (id: string) => {
+  pendingDeleteScheduleId.value = id
+  deleteModalOpen.value = true
+}
+
+const confirmRemoveSchedule = async () => {
+  if (!pendingDeleteScheduleId.value) return
   try {
-    await deleteSchedule(id)
-    schedules.value = schedules.value.filter(item => item.id !== id)
+    await deleteSchedule(pendingDeleteScheduleId.value)
+    schedules.value = schedules.value.filter(item => item.id !== pendingDeleteScheduleId.value)
+    deleteModalOpen.value = false
+    pendingDeleteScheduleId.value = null
   } catch (error: any) {
     toast.add({ title: 'Delete failed', description: error?.message || 'Try again', color: 'error' })
   }
@@ -262,7 +277,10 @@ if (!scheduleForm.emailTo) {
   <div class="space-y-6">
     <UCard>
       <template #header>
-        <h1 class="text-xl font-semibold">Reports</h1>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h1 class="text-xl font-semibold">Reports</h1>
+          <AppFreshnessBadge :at="lastLoadedAt" label="Updated" />
+        </div>
       </template>
 
       <div class="grid gap-3 md:grid-cols-4">
@@ -320,6 +338,13 @@ if (!scheduleForm.emailTo) {
           <UButton size="xs" color="warning" variant="solid" :loading="upgrading" @click="onUpgrade">Upgrade</UButton>
         </template>
       </UAlert>
+
+      <AppErrorState
+        v-if="loadError && !loading"
+        title="Could not load report"
+        :description="loadError"
+        @retry="loadSummary"
+      />
     </UCard>
 
     <div class="grid gap-3 md:grid-cols-4">
@@ -457,5 +482,17 @@ if (!scheduleForm.emailTo) {
         </div>
       </div>
     </UCard>
+
+    <UModal v-model:open="deleteModalOpen" title="Delete schedule">
+      <template #body>
+        <p class="text-sm text-muted">Delete this scheduled report email?</p>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="soft" @click="deleteModalOpen = false">Cancel</UButton>
+          <UButton color="error" @click="confirmRemoveSchedule">Delete</UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

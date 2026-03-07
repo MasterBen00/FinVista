@@ -40,6 +40,9 @@ const actions = ref<InsightAction[]>([])
 const forecast = ref<CashflowForecast | null>(null)
 const anomalies = ref<InsightAnomaly[]>([])
 const quickAddOpen = ref(false)
+const loadError = ref('')
+const lastLoadedAt = ref<string | null>(null)
+const showFirstVisitTips = ref(false)
 const isPro = computed(() => authStore.user?.plan === 'PRO')
 
 const form = reactive({
@@ -180,6 +183,7 @@ const toPayload = (): TransactionPayload => ({
 
 const loadDashboard = async () => {
   loading.value = true
+  loadError.value = ''
   try {
     const [profile, dashboard, categoryItems] = await Promise.all([
       authStore.fetchMe(),
@@ -192,8 +196,10 @@ const loadDashboard = async () => {
     if (!form.currency) {
       form.currency = authStore.user?.defaultCurrency || 'BDT'
     }
+    lastLoadedAt.value = new Date().toISOString()
   } catch (error: any) {
-    toast.add({ title: 'Failed to load dashboard', description: error?.message || 'Try again', color: 'error' })
+    loadError.value = error?.message || 'Try again'
+    toast.add({ title: 'Failed to load dashboard', description: loadError.value, color: 'error' })
   } finally {
     loading.value = false
   }
@@ -283,6 +289,19 @@ const submitQuickAdd = async () => {
 }
 
 await Promise.all([loadDashboard(), loadInsightStatus()])
+
+onMounted(() => {
+  if (!import.meta.client) return
+  const seen = localStorage.getItem('finvista_dashboard_tips_seen')
+  showFirstVisitTips.value = !seen
+})
+
+const dismissTips = () => {
+  showFirstVisitTips.value = false
+  if (import.meta.client) {
+    localStorage.setItem('finvista_dashboard_tips_seen', '1')
+  }
+}
 </script>
 
 <template>
@@ -294,11 +313,34 @@ await Promise.all([loadDashboard(), loadInsightStatus()])
             <h1 class="text-xl font-semibold">Dashboard</h1>
             <p class="text-sm text-muted">Welcome back, {{ authStore.user?.fullName }}</p>
           </div>
-          <UButton color="neutral" variant="soft" @click="loadDashboard">Refresh</UButton>
+          <div class="flex items-center gap-2">
+            <AppFreshnessBadge :at="lastLoadedAt" label="Updated" />
+            <UButton color="neutral" variant="soft" @click="loadDashboard">Refresh</UButton>
+          </div>
         </div>
       </template>
 
-      <div v-if="loading" class="grid gap-3 md:grid-cols-4">
+      <UAlert
+        v-if="showFirstVisitTips"
+        class="mb-4"
+        color="info"
+        variant="soft"
+        title="Quick tips"
+        description="Use + to add transactions fast, click Load Insights only when needed, and use Reports for monthly review."
+      >
+        <template #actions>
+          <UButton size="xs" color="neutral" variant="soft" @click="dismissTips">Got it</UButton>
+        </template>
+      </UAlert>
+
+      <AppErrorState
+        v-if="loadError && !loading"
+        title="Could not load dashboard"
+        :description="loadError"
+        @retry="loadDashboard"
+      />
+
+      <div v-else-if="loading" class="grid gap-3 md:grid-cols-4">
         <USkeleton class="h-20 w-full" />
         <USkeleton class="h-20 w-full" />
         <USkeleton class="h-20 w-full" />
@@ -538,12 +580,8 @@ await Promise.all([loadDashboard(), loadInsightStatus()])
       +
     </button>
 
-    <div v-if="quickAddOpen" class="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 md:items-center">
-      <div class="w-full max-w-lg rounded-2xl border border-default bg-default p-4 shadow-2xl">
-        <div class="mb-4 flex items-center justify-between">
-          <h3 class="text-lg font-semibold">Quick Add Transaction</h3>
-          <UButton color="neutral" variant="ghost" @click="quickAddOpen = false">Close</UButton>
-        </div>
+    <UModal v-model:open="quickAddOpen" title="Quick Add Transaction">
+      <template #body>
         <form class="grid gap-3 md:grid-cols-2" @submit.prevent="submitQuickAdd">
           <USelect v-model="form.type" :items="[{ label: 'Expense', value: 'EXPENSE' }, { label: 'Income', value: 'INCOME' }, { label: 'Transfer', value: 'TRANSFER' }]" />
           <UInput v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="Amount" required />
@@ -561,7 +599,7 @@ await Promise.all([loadDashboard(), loadInsightStatus()])
             <UButton type="submit" :loading="submitting">Save</UButton>
           </div>
         </form>
-      </div>
-    </div>
+      </template>
+    </UModal>
   </div>
 </template>

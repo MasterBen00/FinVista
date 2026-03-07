@@ -13,6 +13,8 @@ const recommendations = ref<BudgetRecommendation[]>([])
 const month = ref(now.getMonth() + 1)
 const year = ref(now.getFullYear())
 const loading = ref(false)
+const loadError = ref('')
+const lastLoadedAt = ref<string | null>(null)
 
 const form = reactive({
   category: '',
@@ -23,6 +25,7 @@ const form = reactive({
 
 const load = async () => {
   loading.value = true
+  loadError.value = ''
   try {
     const [b, s, r] = await Promise.all([
       listBudgets(month.value, year.value),
@@ -32,6 +35,10 @@ const load = async () => {
     budgets.value = b
     statuses.value = s
     recommendations.value = r
+    lastLoadedAt.value = new Date().toISOString()
+  } catch (error: any) {
+    loadError.value = error?.message || 'Try again'
+    toast.add({ title: 'Failed to load budgets', description: loadError.value, color: 'error' })
   } finally {
     loading.value = false
   }
@@ -69,7 +76,12 @@ await load()
 <template>
   <div class="space-y-6">
     <UCard>
-      <template #header><h1 class="text-xl font-semibold">Budgets + Alerts</h1></template>
+      <template #header>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h1 class="text-xl font-semibold">Budgets + Alerts</h1>
+          <AppFreshnessBadge :at="lastLoadedAt" label="Synced" />
+        </div>
+      </template>
       <div class="grid gap-3 md:grid-cols-6">
         <UInput v-model="month" type="number" min="1" max="12" />
         <UInput v-model="year" type="number" min="1970" max="2200" />
@@ -84,11 +96,20 @@ await load()
       <div class="mt-3">
         <UButton size="sm" color="warning" variant="soft" @click="runAlerts">Check alerts now</UButton>
       </div>
+      <div class="sticky bottom-0 mt-3 border-t border-default bg-default/90 py-2 backdrop-blur md:hidden">
+        <UButton block @click="submit">Save budget</UButton>
+      </div>
     </UCard>
 
     <UCard>
       <template #header><h2 class="text-lg font-semibold">Smart Recommendations</h2></template>
-      <div v-if="loading" class="text-sm text-muted">Loading recommendations...</div>
+      <AppErrorState
+        v-if="loadError && !loading"
+        title="Could not load budget data"
+        :description="loadError"
+        @retry="load"
+      />
+      <div v-else-if="loading" class="text-sm text-muted">Loading recommendations...</div>
       <div v-else-if="!recommendations.length" class="text-sm text-muted">Not enough expense history yet. Add more transactions to get recommendations.</div>
       <div v-else class="space-y-2">
         <div v-for="item in recommendations" :key="item.category" class="rounded-xl border border-default p-3">

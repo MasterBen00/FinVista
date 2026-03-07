@@ -12,6 +12,8 @@ const loading = ref(true)
 const submitting = ref(false)
 const status = ref<any>(null)
 const isRerun = computed(() => authStore.user?.onboardingCompleted || route.query.rerun === '1')
+const currentStep = ref(1)
+const totalSteps = 3
 
 const currencyItems = [
   { label: 'Bangladeshi Taka (BDT)', value: 'BDT' },
@@ -96,6 +98,14 @@ const finish = async () => {
   }
 }
 
+const nextStep = () => {
+  currentStep.value = Math.min(totalSteps, currentStep.value + 1)
+}
+
+const prevStep = () => {
+  currentStep.value = Math.max(1, currentStep.value - 1)
+}
+
 await load()
 </script>
 
@@ -107,6 +117,10 @@ await load()
       </template>
       <p class="text-sm text-muted">Set your preferences, starter budgets, and optionally load sample data in one flow.</p>
       <UBadge v-if="isRerun" color="neutral" variant="soft" class="mt-2">Re-running onboarding setup</UBadge>
+      <div class="mt-4">
+        <UProgress :model-value="(currentStep / totalSteps) * 100" />
+        <p class="mt-2 text-xs text-muted">Step {{ currentStep }} of {{ totalSteps }}</p>
+      </div>
     </UCard>
 
     <UCard v-if="loading">
@@ -114,16 +128,19 @@ await load()
     </UCard>
 
     <template v-else>
-      <UCard>
+      <UCard v-show="currentStep === 1">
         <template #header><h2 class="text-lg font-semibold">1. Profile & locale</h2></template>
         <div class="grid gap-3 md:grid-cols-3">
           <UInput v-model="form.fullName" placeholder="Full name" />
           <USelect v-model="form.defaultCurrency" :items="currencyItems" />
           <USelect v-model="form.language" :items="languageItems" />
         </div>
+        <div class="mt-4 flex justify-end">
+          <UButton @click="nextStep">Next</UButton>
+        </div>
       </UCard>
 
-      <UCard>
+      <UCard v-show="currentStep === 2">
         <template #header><h2 class="text-lg font-semibold">2. Guided starter budgets</h2></template>
         <div class="space-y-3">
           <div v-for="(item, idx) in budgets" :key="idx" class="grid gap-2 rounded-lg border border-default p-3 md:grid-cols-5">
@@ -135,9 +152,13 @@ await load()
           </div>
           <UButton color="neutral" variant="soft" @click="addBudget">Add budget row</UButton>
         </div>
+        <div class="mt-4 flex justify-between">
+          <UButton color="neutral" variant="soft" @click="prevStep">Back</UButton>
+          <UButton @click="nextStep">Next</UButton>
+        </div>
       </UCard>
 
-      <UCard>
+      <UCard v-show="currentStep === 3">
         <template #header><h2 class="text-lg font-semibold">3. Data mode</h2></template>
         <div class="space-y-3">
           <USwitch v-model="form.seedSampleData" label="Also seed sample transactions while finishing setup" />
@@ -145,6 +166,7 @@ await load()
             Sample mode helps first-time users explore reports, insights, and dashboards instantly.
           </p>
           <div class="flex flex-wrap gap-2">
+            <UButton color="neutral" variant="soft" :loading="submitting" @click="prevStep">Back</UButton>
             <UButton :loading="submitting" @click="finish">Finish setup</UButton>
             <UButton color="neutral" variant="soft" :loading="submitting" @click="useSampleDataOnly">
               Quick start with sample data
@@ -169,6 +191,7 @@ await load()
           Budgets: {{ status.hasBudgets ? 'Yes' : 'No' }} |
           Custom categories: {{ status.hasCustomCategories ? 'Yes' : 'No' }}
         </p>
+        <p class="mt-1 text-xs text-muted">You can rerun onboarding anytime from Profile.</p>
       </UCard>
     </template>
   </div>

@@ -9,6 +9,7 @@ public record SecurityProperties(
 	String cspPolicy,
 	String permissionsPolicy,
 	boolean publicPrometheus,
+	boolean publicApiDocs,
 	JwtProperties jwt,
 	RateLimitProperties rateLimit
 ) {

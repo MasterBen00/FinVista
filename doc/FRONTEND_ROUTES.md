@@ -44,6 +44,11 @@ Frontend base (local): `http://localhost:3000`
   - Public FREE vs PRO comparison page
   - Shows monthly price and plan highlights
   - Supports upgrade CTA for authenticated users
+- `/api-docs` (public)
+  - Redoc-style interactive API reference page
+  - Reads spec from backend `/v3/api-docs.yaml`
+  - Includes quick link to raw OpenAPI document
+  - In production, content visibility depends on backend docs access policy (`PUBLIC_API_DOCS`)
 - `/transactions` (protected)
   - List + filters + pagination
   - Create/update/delete transaction form

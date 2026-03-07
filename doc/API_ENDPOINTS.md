@@ -37,7 +37,7 @@ Standard error format (`application/problem+json`):
   - returns: `AuthResponse`
 
 - `POST /api/auth/login`
-  - body: `{ email, password }`
+  - body: `{ email, password, rememberMe? }`
   - returns: `AuthResponse`
 
 - `POST /api/auth/refresh`
@@ -46,7 +46,8 @@ Standard error format (`application/problem+json`):
   - returns: `AuthResponse`
   - security behavior:
     - refresh token rotation is enforced
-    - reuse of an already-rotated refresh token triggers `REFRESH_TOKEN_REUSED` and revokes active sessions for that user
+    - stale rotated token can return `STALE_REFRESH_TOKEN` (safe race condition handling)
+    - replay/reuse abuse triggers `REFRESH_TOKEN_REUSED` and revokes active sessions for that user
 
 - `POST /api/auth/password-reset/request`
   - body: `{ email }`
@@ -63,11 +64,24 @@ Standard error format (`application/problem+json`):
 - `GET /actuator/info`
   - public metadata endpoint
 
+- `GET /v3/api-docs`
+- `GET /v3/api-docs.yaml`
+- `GET /swagger-ui.html`
+- `GET /swagger-ui/**`
+  - OpenAPI + Swagger UI docs endpoints
+  - access behavior:
+    - public if `app.security.public-api-docs=true`
+    - otherwise requires authenticated `ADMIN`
+
 - `GET /actuator/prometheus`
-  - public Prometheus metrics endpoint
+  - Prometheus scrape endpoint
+  - access behavior:
+    - public if `app.security.public-prometheus=true`
+    - otherwise requires authenticated `ADMIN`
 
 - `GET /actuator/metrics`
   - metric names and values endpoint
+  - requires authentication
 
 Auth rate limit (IP + path bucket):
 
@@ -92,6 +106,16 @@ Auth rate limit (IP + path bucket):
 
 - `GET /api/auth/me`
   - returns current `UserProfileResponse`
+
+- `GET /api/auth/sessions`
+  - returns current user device/session list (refresh-session based)
+  - includes:
+    - `id`, `createdAt`, `lastUsedAt`, `expiresAt`, `revokedAt`
+    - `rememberMe`, `ipAddress`, `userAgent`, `current`
+
+- `POST /api/auth/sessions/{id}/revoke`
+  - revokes selected session for current user
+  - returns `204`
 
 - `PUT /api/profile`
   - body: `{ fullName, defaultCurrency, language }`
@@ -392,6 +416,10 @@ Auth rate limit (IP + path bucket):
 
 - `GET /api/billing/plan`
   - returns current user profile with plan (`FREE` or `PRO`)
+
+- `GET /api/plan/policy`
+  - returns effective plan-policy feature limits for current authenticated user
+  - includes booleans and limits used by frontend feature gates
 
 - `POST /api/billing/checkout-session`
   - body: `{ plan: "PRO" }`
@@ -763,6 +791,7 @@ Auth rate limit (IP + path bucket):
   - `app.security.allowed-origin-patterns`
   - `app.security.csp-policy`
   - `app.security.permissions-policy`
+  - `app.security.public-api-docs`
   - `app.security.jwt.access-token-minutes`
   - `app.security.jwt.refresh-token-days`
   - `app.security.jwt.secret`

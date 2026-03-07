@@ -85,6 +85,20 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/api/billing/pricing").permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/info").permitAll()
+				.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml", "/swagger-ui.html")
+					.access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+						securityProperties.publicApiDocs()
+							|| (authentication.get() != null
+								&& authentication.get().isAuthenticated()
+								&& authentication.get().getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))
+					))
+				.requestMatchers(HttpMethod.GET, "/v3/api-docs/**", "/swagger-ui/**")
+					.access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+						securityProperties.publicApiDocs()
+							|| (authentication.get() != null
+								&& authentication.get().isAuthenticated()
+								&& authentication.get().getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))
+					))
 				.requestMatchers(HttpMethod.GET, "/actuator/prometheus")
 					.access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
 						securityProperties.publicPrometheus()

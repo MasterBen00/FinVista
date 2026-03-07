@@ -5,6 +5,7 @@ This folder is the source of truth for what has been implemented so far.
 ## Files
 
 - `API_ENDPOINTS.md`: backend API contract (routes, auth, request/response shapes)
+- `API_DOCS_TOOLING.md`: recommended API doc stack (OpenAPI/Swagger) and why
 - `SECURITY_AUTH.md`: JWT, CSRF, refresh rotation and security behavior
 - `FEATURES_IMPLEMENTED.md`: feature checklist with status and notes
 - `FEATURE_DETAILS.md`: plain-language detailed explanation of every implemented feature

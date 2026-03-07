@@ -82,6 +82,7 @@ See [`doc/README.md`](./doc/README.md) for full docs index.
 Key docs:
 
 - [`doc/API_ENDPOINTS.md`](./doc/API_ENDPOINTS.md)
+- [`doc/API_DOCS_TOOLING.md`](./doc/API_DOCS_TOOLING.md)
 - [`doc/FEATURES_IMPLEMENTED.md`](./doc/FEATURES_IMPLEMENTED.md)
 - [`doc/USER_FEATURE_GUIDE.md`](./doc/USER_FEATURE_GUIDE.md)
 - [`doc/SECURITY_AUTH.md`](./doc/SECURITY_AUTH.md)

@@ -152,6 +152,7 @@ const commandItems = computed(() => {
     ...primaryNav,
     ...moreNav.value,
     { label: 'Pricing', to: '/pricing' },
+    { label: 'API Docs', to: '/api-docs' },
     { label: 'Support', to: '/support' },
     { label: 'FAQ', to: '/faq' },
     { label: 'Privacy', to: '/privacy' },
@@ -277,6 +278,7 @@ const goCommand = async (to: string) => {
       <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
         <p>FinVista</p>
         <div class="flex flex-wrap items-center gap-3">
+          <NuxtLink to="/api-docs" class="hover:underline">API Docs</NuxtLink>
           <NuxtLink to="/privacy" class="hover:underline">Privacy</NuxtLink>
           <NuxtLink to="/terms" class="hover:underline">Terms</NuxtLink>
           <NuxtLink to="/faq" class="hover:underline">FAQ</NuxtLink>

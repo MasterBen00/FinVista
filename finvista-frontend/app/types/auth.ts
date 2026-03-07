@@ -6,6 +6,8 @@ export interface UserProfile {
   language: 'en' | 'bn'
   plan: 'FREE' | 'PRO'
   role: 'USER' | 'ADMIN'
+  onboardingCompleted: boolean
+  referralCode: string | null
   createdAt: string
 }
 

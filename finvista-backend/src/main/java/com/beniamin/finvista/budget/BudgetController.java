@@ -1,6 +1,7 @@
 package com.beniamin.finvista.budget;
 
 import com.beniamin.finvista.budget.dto.BudgetRequest;
+import com.beniamin.finvista.budget.dto.BudgetRecommendationResponse;
 import com.beniamin.finvista.budget.dto.BudgetResponse;
 import com.beniamin.finvista.budget.dto.BudgetStatusResponse;
 import jakarta.validation.Valid;
@@ -42,6 +43,11 @@ public class BudgetController {
 		@RequestParam(required = false) Integer year
 	) {
 		return ResponseEntity.ok(budgetService.status(authentication, month, year));
+	}
+
+	@GetMapping("/recommendations")
+	public ResponseEntity<List<BudgetRecommendationResponse>> recommendations(Authentication authentication) {
+		return ResponseEntity.ok(budgetService.recommendations(authentication));
 	}
 
 	@PostMapping("/check-alerts")

@@ -21,6 +21,7 @@ import com.beniamin.finvista.email.EmailService;
 import com.beniamin.finvista.email.EmailTemplateService;
 import com.beniamin.finvista.email.MailProperties;
 import com.beniamin.finvista.email.dto.EmailSendRequest;
+import com.beniamin.finvista.config.SecurityProperties;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
 import io.jsonwebtoken.io.Encoders;
@@ -55,6 +56,7 @@ public class AuthService {
 	private final EmailTemplateService emailTemplateService;
 	private final MailProperties mailProperties;
 	private final AuditService auditService;
+	private final SecurityProperties securityProperties;
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	@Transactional
@@ -68,6 +70,10 @@ public class AuthService {
 		user.setEmail(normalizedEmail);
 		user.setPasswordHash(passwordEncoder.encode(request.password()));
 		user.setFullName(request.fullName().trim());
+		user.setReferralCode(generateReferralCode());
+		if (request.referralCode() != null && !request.referralCode().isBlank()) {
+			appUserRepository.findByReferralCode(normalizeReferralCode(request.referralCode())).ifPresent(user::setReferredByUser);
+		}
 		user = appUserRepository.save(user);
 		return issueSession(user);
 	}
@@ -79,7 +85,7 @@ public class AuthService {
 		if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password");
 		}
-		return issueSession(user);
+		return issueSession(user, Boolean.TRUE.equals(request.rememberMe()));
 	}
 
 	@Transactional
@@ -114,7 +120,7 @@ public class AuthService {
 			}
 			AppUser user = appUserRepository.findById(session.getUser().getId())
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token"));
-			return issueSession(user, session);
+			return issueSession(user, session, session.isRememberMe());
 		} catch (JwtException ex) {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 		}
@@ -250,18 +256,26 @@ public class AuthService {
 	}
 
 	private AuthSession issueSession(AppUser user) {
-		return issueSession(user, null);
+		return issueSession(user, false);
 	}
 
-	private AuthSession issueSession(AppUser user, RefreshTokenSession previousSession) {
+	private AuthSession issueSession(AppUser user, boolean rememberMe) {
+		return issueSession(user, null, rememberMe);
+	}
+
+	private AuthSession issueSession(AppUser user, RefreshTokenSession previousSession, boolean rememberMe) {
 		TokenPayload access = jwtService.generateAccessToken(user.getId(), user.getEmail());
 		UUID refreshTokenId = UUID.randomUUID();
-		TokenPayload refresh = jwtService.generateRefreshToken(user.getId(), user.getEmail(), refreshTokenId);
+		int refreshDays = rememberMe
+			? securityProperties.jwt().rememberMeRefreshTokenDays()
+			: securityProperties.jwt().refreshTokenDays();
+		TokenPayload refresh = jwtService.generateRefreshToken(user.getId(), user.getEmail(), refreshTokenId, refreshDays);
 		RefreshTokenSession newSession = new RefreshTokenSession();
 		newSession.setId(refreshTokenId);
 		newSession.setUser(user);
 		newSession.setTokenHash(hashToken(refresh.token()));
 		newSession.setExpiresAt(refresh.expiresAt());
+		newSession.setRememberMe(rememberMe);
 		refreshTokenSessionRepository.save(newSession);
 		if (previousSession != null) {
 			previousSession.setRevokedAt(Instant.now());
@@ -313,6 +327,29 @@ public class AuthService {
 			return base.replace("{token}", token);
 		}
 		return base + token;
+	}
+
+	private String normalizeReferralCode(String value) {
+		return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+	}
+
+	private String generateReferralCode() {
+		for (int i = 0; i < 12; i++) {
+			String candidate = randomCode(8);
+			if (!appUserRepository.existsByReferralCode(candidate)) {
+				return candidate;
+			}
+		}
+		return UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
+	}
+
+	private String randomCode(int length) {
+		String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+		StringBuilder builder = new StringBuilder(length);
+		for (int i = 0; i < length; i++) {
+			builder.append(alphabet.charAt(secureRandom.nextInt(alphabet.length())));
+		}
+		return builder.toString();
 	}
 
 	public record AuthSession(

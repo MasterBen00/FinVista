@@ -4,7 +4,7 @@ definePageMeta({ middleware: ['auth'] })
 const toast = useToast()
 const { importCsv, downloadTemplate } = useImportApi()
 const file = ref<File | null>(null)
-const type = ref<'GENERIC' | 'BKASH' | 'NAGAD'>('GENERIC')
+const type = ref<'GENERIC' | 'BKASH'>('GENERIC')
 const result = ref<any>(null)
 
 const onSelect = (event: Event) => {
@@ -32,9 +32,9 @@ const getTemplate = async () => {
 <template>
   <div class="space-y-6">
     <UCard>
-      <template #header><h1 class="text-xl font-semibold">CSV Import (Generic / bKash / Nagad)</h1></template>
+      <template #header><h1 class="text-xl font-semibold">CSV Import (Generic / bKash)</h1></template>
       <div class="grid gap-3 md:grid-cols-4">
-        <USelect v-model="type" :items="[{label:'Generic',value:'GENERIC'},{label:'bKash',value:'BKASH'},{label:'Nagad',value:'NAGAD'}]" />
+        <USelect v-model="type" :items="[{label:'Generic',value:'GENERIC'},{label:'bKash',value:'BKASH'}]" />
         <input type="file" accept=".csv" @change="onSelect" />
         <UButton @click="runImport">Import</UButton>
         <UButton color="neutral" variant="soft" @click="getTemplate">Download template</UButton>

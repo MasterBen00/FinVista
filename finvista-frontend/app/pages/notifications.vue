@@ -3,7 +3,15 @@ import type { NotificationPreference, NotificationType } from '~/types/notificat
 
 definePageMeta({ middleware: ['auth'] })
 
-const { listNotifications, markNotificationRead, sendEmail, getPreferences, updatePreferences } = useNotificationApi()
+const {
+  listNotifications,
+  markNotificationRead,
+  sendEmail,
+  getPreferences,
+  updatePreferences,
+  listPushSubscriptions,
+  unsubscribePush
+} = useNotificationApi()
 const toast = useToast()
 const items = ref<any[]>([])
 const loading = ref(false)
@@ -21,6 +29,9 @@ const preferences = reactive<NotificationPreference>({
   recurringEmail: false,
   systemEmail: false
 })
+const browserPermission = ref<NotificationPermission>('default')
+const pushSubscriptions = ref<{ id: string; endpoint: string; active: boolean; createdAt: string; updatedAt: string }[]>([])
+const { size: offlineQueueSize, flush } = useOfflineSync()
 
 const load = async () => {
   loading.value = true
@@ -34,6 +45,10 @@ const load = async () => {
 const loadPreferences = async () => {
   const data = await getPreferences()
   Object.assign(preferences, data)
+}
+
+const loadPushSubscriptions = async () => {
+  pushSubscriptions.value = await listPushSubscriptions()
 }
 
 const markRead = async (id: string) => {
@@ -61,7 +76,35 @@ const savePreferences = async () => {
   }
 }
 
-await Promise.all([load(), loadPreferences()])
+await Promise.all([load(), loadPreferences(), loadPushSubscriptions()])
+
+onMounted(() => {
+  browserPermission.value = Notification.permission
+})
+
+const enableBrowserNotifications = async () => {
+  if (!('Notification' in window)) {
+    toast.add({ title: 'Not supported', description: 'Browser notifications are not supported in this browser.', color: 'warning' })
+    return
+  }
+  const permission = await Notification.requestPermission()
+  browserPermission.value = permission
+  if (permission === 'granted') {
+    toast.add({ title: 'Notifications enabled' })
+    await loadPushSubscriptions()
+  }
+}
+
+const flushOfflineActions = async () => {
+  const sent = await flush()
+  toast.add({ title: 'Offline queue synced', description: `${sent} queued action(s) sent.` })
+}
+
+const disconnectPushSubscription = async (endpoint: string) => {
+  await unsubscribePush(endpoint)
+  toast.add({ title: 'Browser notification device disconnected' })
+  await loadPushSubscriptions()
+}
 </script>
 
 <template>
@@ -86,6 +129,24 @@ await Promise.all([load(), loadPreferences()])
       </div>
       <div class="mt-3">
         <UButton size="sm" color="neutral" variant="soft" :loading="savingPrefs" @click="savePreferences">Save preferences</UButton>
+      </div>
+
+      <USeparator class="my-4" />
+
+      <div class="flex flex-wrap items-center gap-2">
+        <UBadge color="neutral" variant="soft">Browser permission: {{ browserPermission }}</UBadge>
+        <UBadge color="neutral" variant="soft">Offline queue: {{ offlineQueueSize() }}</UBadge>
+        <UBadge color="neutral" variant="soft">Push devices: {{ pushSubscriptions.length }}</UBadge>
+        <UButton size="xs" color="neutral" variant="soft" @click="enableBrowserNotifications">Enable browser notifications</UButton>
+        <UButton size="xs" color="neutral" variant="soft" @click="flushOfflineActions">Sync queued actions</UButton>
+      </div>
+
+      <div v-if="pushSubscriptions.length" class="mt-3 space-y-2">
+        <p class="text-sm font-medium">Connected devices</p>
+        <div v-for="sub in pushSubscriptions" :key="sub.id" class="flex items-center justify-between gap-2 rounded-lg border border-default/60 px-3 py-2 text-xs">
+          <span class="truncate text-muted">{{ sub.endpoint }}</span>
+          <UButton size="xs" color="error" variant="soft" @click="disconnectPushSubscription(sub.endpoint)">Disconnect</UButton>
+        </div>
       </div>
     </UCard>
 

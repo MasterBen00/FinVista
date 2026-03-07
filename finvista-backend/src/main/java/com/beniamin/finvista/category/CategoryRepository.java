@@ -20,4 +20,6 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
 	Optional<Category> findByUserIdAndNameIgnoreCaseAndType(UUID userId, String name, TransactionType type);
 
 	Optional<Category> findByIdAndUserId(UUID id, UUID userId);
+
+	long countByUser_Id(UUID userId);
 }

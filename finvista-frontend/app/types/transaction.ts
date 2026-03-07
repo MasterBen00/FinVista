@@ -8,6 +8,7 @@ export interface Transaction {
   category: string
   description: string | null
   notes: string | null
+  receiptUrl: string | null
   fromAccount: string | null
   toAccount: string | null
   transactionDate: string
@@ -42,6 +43,7 @@ export interface TransactionPayload {
   category: string
   description?: string
   notes?: string
+  receiptUrl?: string
   fromAccount?: string
   toAccount?: string
   transactionDate: string

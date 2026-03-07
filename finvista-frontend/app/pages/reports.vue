@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReportSummary } from '~/types/report'
+import type { FreelancerTaxSummary, ReportSchedule, ReportSummary, ReportTemplate } from '~/types/report'
 import {
   ArcElement,
   CategoryScale,
@@ -16,7 +16,7 @@ definePageMeta({ middleware: ['auth'] })
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, PointElement, LineElement)
 
 const toast = useToast()
-const { getSummary, exportCsv, exportPdf } = useReportApi()
+const { getSummary, exportCsv, exportPdf, getTemplates, getFreelancerSummary, listSchedules, createSchedule, deleteSchedule, toggleSchedule } = useReportApi()
 const authStore = useAuthStore()
 const { upgrade } = useBillingApi()
 
@@ -24,6 +24,11 @@ const loading = ref(false)
 const exportingCsv = ref(false)
 const exportingPdf = ref(false)
 const summary = ref<ReportSummary | null>(null)
+const templates = ref<ReportTemplate[]>([])
+const freelancer = ref<FreelancerTaxSummary | null>(null)
+const schedules = ref<ReportSchedule[]>([])
+const schedulesLoading = ref(false)
+const creatingSchedule = ref(false)
 const upgrading = ref(false)
 const isPro = computed(() => authStore.user?.plan === 'PRO')
 const modeItems = computed(() =>
@@ -41,6 +46,12 @@ const filters = reactive({
   year: now.getFullYear(),
   fromDate: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10),
   toDate: new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10)
+})
+const scheduleForm = reactive({
+  templateKey: 'monthly_overview',
+  frequency: 'MONTHLY' as 'DAILY' | 'WEEKLY' | 'MONTHLY',
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Dhaka',
+  emailTo: authStore.user?.email || ''
 })
 
 const buildQuery = () => {
@@ -134,6 +145,31 @@ const loadSummary = async () => {
   }
 }
 
+const loadExtras = async () => {
+  try {
+    templates.value = await getTemplates()
+  } catch {
+    templates.value = []
+  }
+  if (!isPro.value) {
+    freelancer.value = null
+    schedules.value = []
+    return
+  }
+  schedulesLoading.value = true
+  try {
+    const year = filters.mode === 'month' ? filters.year : new Date(filters.fromDate).getFullYear()
+    const [free, sched] = await Promise.all([getFreelancerSummary(year), listSchedules()])
+    freelancer.value = free
+    schedules.value = sched
+  } catch {
+    freelancer.value = null
+    schedules.value = []
+  } finally {
+    schedulesLoading.value = false
+  }
+}
+
 const onExportCsv = async () => {
   if (!isPro.value) {
     toast.add({ title: 'Pro required', description: 'CSV export is a Pro feature.', color: 'warning' })
@@ -179,7 +215,47 @@ const onUpgrade = async () => {
   }
 }
 
-await Promise.all([authStore.fetchMe(), loadSummary()])
+const submitSchedule = async () => {
+  if (!isPro.value) return
+  creatingSchedule.value = true
+  try {
+    const item = await createSchedule({
+      templateKey: scheduleForm.templateKey,
+      frequency: scheduleForm.frequency,
+      timezone: scheduleForm.timezone,
+      emailTo: scheduleForm.emailTo.trim()
+    })
+    schedules.value = [item, ...schedules.value]
+    toast.add({ title: 'Schedule created' })
+  } catch (error: any) {
+    toast.add({ title: 'Schedule failed', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    creatingSchedule.value = false
+  }
+}
+
+const removeSchedule = async (id: string) => {
+  try {
+    await deleteSchedule(id)
+    schedules.value = schedules.value.filter(item => item.id !== id)
+  } catch (error: any) {
+    toast.add({ title: 'Delete failed', description: error?.message || 'Try again', color: 'error' })
+  }
+}
+
+const toggleScheduleItem = async (item: ReportSchedule) => {
+  try {
+    const updated = await toggleSchedule(item.id, !item.active)
+    schedules.value = schedules.value.map(entry => (entry.id === updated.id ? updated : entry))
+  } catch (error: any) {
+    toast.add({ title: 'Update failed', description: error?.message || 'Try again', color: 'error' })
+  }
+}
+
+await Promise.all([authStore.fetchMe(), loadSummary(), loadExtras()])
+if (!scheduleForm.emailTo) {
+  scheduleForm.emailTo = authStore.user?.email || ''
+}
 </script>
 
 <template>
@@ -208,11 +284,28 @@ await Promise.all([authStore.fetchMe(), loadSummary()])
 
       <div class="mt-3 flex flex-wrap gap-2">
         <UButton :loading="loading" @click="loadSummary">Generate summary</UButton>
+        <UButton color="neutral" variant="soft" @click="loadExtras">Refresh pro insights</UButton>
         <UButton color="neutral" variant="soft" :loading="exportingCsv" :disabled="!isPro" @click="onExportCsv">Export CSV</UButton>
         <UButton color="neutral" variant="soft" :loading="exportingPdf" :disabled="!isPro" @click="onExportPdf">Export PDF</UButton>
         <UBadge color="neutral" variant="soft">
           Summary currency: {{ summary?.summaryCurrency || authStore.user?.defaultCurrency || 'BDT' }}
         </UBadge>
+      </div>
+
+      <div class="mt-3 grid gap-3 md:grid-cols-3">
+        <USelect
+          v-model="scheduleForm.templateKey"
+          :items="templates.map(item => ({ label: `${item.title}${item.proOnly ? ' (Pro)' : ''}`, value: item.key }))"
+        />
+        <USelect
+          v-model="scheduleForm.frequency"
+          :items="[
+            { label: 'Daily', value: 'DAILY' },
+            { label: 'Weekly', value: 'WEEKLY' },
+            { label: 'Monthly', value: 'MONTHLY' }
+          ]"
+        />
+        <UInput v-model="scheduleForm.emailTo" type="email" placeholder="Schedule email recipient" />
       </div>
 
       <UAlert
@@ -288,6 +381,49 @@ await Promise.all([authStore.fetchMe(), loadSummary()])
         <div v-for="item in summary.totalsByCategory.slice(0, 10)" :key="item.category" class="flex items-center justify-between text-sm">
           <span>{{ item.category }}</span>
           <span class="font-medium">{{ formatMoney(item.amount) }}</span>
+        </div>
+      </div>
+    </UCard>
+
+    <UCard v-if="isPro && freelancer">
+      <template #header><h2 class="text-lg font-semibold">Freelancer Tax Summary ({{ freelancer.year }})</h2></template>
+      <div class="grid gap-3 md:grid-cols-3">
+        <UCard>
+          <p class="text-xs text-muted">Freelance income</p>
+          <p class="text-base font-semibold text-emerald-600">{{ formatMoney(freelancer.freelanceIncome) }}</p>
+        </UCard>
+        <UCard>
+          <p class="text-xs text-muted">Estimated reserve (15%)</p>
+          <p class="text-base font-semibold">{{ formatMoney(freelancer.estimatedTaxReserve) }}</p>
+        </UCard>
+        <UCard>
+          <p class="text-xs text-muted">Avg monthly freelance income</p>
+          <p class="text-base font-semibold">{{ formatMoney(freelancer.avgMonthlyFreelanceIncome) }}</p>
+        </UCard>
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header>
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-lg font-semibold">Scheduled report emails</h2>
+          <UButton size="sm" :loading="creatingSchedule" :disabled="!isPro" @click="submitSchedule">Create schedule</UButton>
+        </div>
+      </template>
+      <AppLoadingState v-if="schedulesLoading" />
+      <div v-else-if="!schedules.length" class="text-sm text-muted">No schedules configured yet.</div>
+      <div v-else class="space-y-2">
+        <div v-for="item in schedules" :key="item.id" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-default p-3">
+          <div>
+            <p class="font-medium">{{ item.templateKey }} · {{ item.frequency }}</p>
+            <p class="text-xs text-muted">To: {{ item.emailTo }} · Next run: {{ new Date(item.nextRunAt).toLocaleString() }}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <UButton size="xs" color="neutral" variant="soft" @click="toggleScheduleItem(item)">
+              {{ item.active ? 'Pause' : 'Resume' }}
+            </UButton>
+            <UButton size="xs" color="error" variant="soft" @click="removeSchedule(item.id)">Delete</UButton>
+          </div>
         </div>
       </div>
     </UCard>

@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import type { Budget, BudgetPayload, BudgetStatus } from '~/types/budget'
+import type { Budget, BudgetPayload, BudgetStatus, BudgetRecommendation } from '~/types/budget'
 
 definePageMeta({ middleware: ['auth'] })
 
 const now = new Date()
 const toast = useToast()
-const { listBudgets, getBudgetStatus, checkAlerts, createBudget, deleteBudget } = useBudgetApi()
+const { listBudgets, getBudgetStatus, getBudgetRecommendations, checkAlerts, createBudget, deleteBudget } = useBudgetApi()
 
 const budgets = ref<Budget[]>([])
 const statuses = ref<BudgetStatus[]>([])
+const recommendations = ref<BudgetRecommendation[]>([])
 const month = ref(now.getMonth() + 1)
 const year = ref(now.getFullYear())
 const loading = ref(false)
@@ -23,12 +24,14 @@ const form = reactive({
 const load = async () => {
   loading.value = true
   try {
-    const [b, s] = await Promise.all([
+    const [b, s, r] = await Promise.all([
       listBudgets(month.value, year.value),
-      getBudgetStatus(month.value, year.value)
+      getBudgetStatus(month.value, year.value),
+      getBudgetRecommendations()
     ])
     budgets.value = b
     statuses.value = s
+    recommendations.value = r
   } finally {
     loading.value = false
   }
@@ -54,6 +57,12 @@ const runAlerts = async () => {
   toast.add({ title: 'Alerts checked and notifications created if needed' })
 }
 
+const applyRecommendation = (item: BudgetRecommendation) => {
+  form.category = item.category
+  form.amount = Number(item.suggestedAmount || 0).toFixed(2)
+  form.currency = item.currency || 'BDT'
+}
+
 await load()
 </script>
 
@@ -74,6 +83,24 @@ await load()
       </div>
       <div class="mt-3">
         <UButton size="sm" color="warning" variant="soft" @click="runAlerts">Check alerts now</UButton>
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header><h2 class="text-lg font-semibold">Smart Recommendations</h2></template>
+      <div v-if="loading" class="text-sm text-muted">Loading recommendations...</div>
+      <div v-else-if="!recommendations.length" class="text-sm text-muted">Not enough expense history yet. Add more transactions to get recommendations.</div>
+      <div v-else class="space-y-2">
+        <div v-for="item in recommendations" :key="item.category" class="rounded-xl border border-default p-3">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p class="font-medium">{{ item.category }}</p>
+              <p class="text-sm text-muted">{{ item.currency }} {{ Number(item.suggestedAmount).toFixed(2) }}</p>
+              <p class="text-xs text-muted">{{ item.rationale }}</p>
+            </div>
+            <UButton size="xs" color="neutral" variant="soft" @click="applyRecommendation(item)">Use</UButton>
+          </div>
+        </div>
       </div>
     </UCard>
 

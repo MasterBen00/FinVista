@@ -15,6 +15,8 @@ const loading = ref(false)
 const isPro = computed(() => authStore.user?.plan === 'PRO')
 const selectedHouseholdId = ref<string>('')
 const sharedLoading = ref(false)
+const removeModalOpen = ref(false)
+const pendingRemoval = ref<{ householdId: string; memberUserId: string; label: string } | null>(null)
 const shared = reactive({
   transactionsCount: 0,
   income: '0',
@@ -113,6 +115,20 @@ const onUpgrade = async () => {
   }
 }
 
+const askRemoveMember = (householdId: string, memberUserId: string, label: string) => {
+  pendingRemoval.value = { householdId, memberUserId, label }
+  removeModalOpen.value = true
+}
+
+const confirmRemoveMember = async () => {
+  if (!pendingRemoval.value) return
+  await removeMember(pendingRemoval.value.householdId, pendingRemoval.value.memberUserId)
+  toast.add({ title: 'Member removed' })
+  removeModalOpen.value = false
+  pendingRemoval.value = null
+  await load()
+}
+
 await Promise.all([authStore.fetchMe(), load()])
 </script>
 
@@ -153,7 +169,15 @@ await Promise.all([authStore.fetchMe(), load()])
             <div v-for="m in h.members" :key="m.userId" class="rounded-lg border border-default/60 p-2 text-sm">
               <div class="flex items-center justify-between gap-2">
                 <span>{{ m.fullName }} ({{ m.email }}) - {{ m.role }}</span>
-                <UButton v-if="m.role !== 'OWNER' && h.ownerUserId === authStore.user?.id" size="xs" color="error" variant="soft" @click="removeMember(h.id, m.userId).then(load)">Remove</UButton>
+                <UButton
+                  v-if="m.role !== 'OWNER' && h.ownerUserId === authStore.user?.id"
+                  size="xs"
+                  color="error"
+                  variant="soft"
+                  @click="askRemoveMember(h.id, m.userId, `${m.fullName} (${m.email})`)"
+                >
+                  Remove
+                </UButton>
               </div>
 
               <div v-if="m.role !== 'OWNER'" class="mt-2 grid gap-2 md:grid-cols-4">
@@ -225,5 +249,21 @@ await Promise.all([authStore.fetchMe(), load()])
         </div>
       </div>
     </UCard>
+
+    <UModal v-model:open="removeModalOpen" title="Remove household member">
+      <template #body>
+        <p class="text-sm text-muted">
+          Remove
+          <span class="font-medium text-highlighted">{{ pendingRemoval?.label || 'this member' }}</span>
+          from the household?
+        </p>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="soft" @click="removeModalOpen = false">Cancel</UButton>
+          <UButton color="error" @click="confirmRemoveMember">Remove</UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

@@ -1,4 +1,10 @@
-import type { InsightItem, InsightStatus } from '~/types/insight'
+import type {
+  InsightAction,
+  InsightAnomaly,
+  InsightItem,
+  InsightStatus,
+  CashflowForecast
+} from '~/types/insight'
 import { useApi } from '~/composables/useApi'
 
 export const useInsightApi = () => {
@@ -12,5 +18,16 @@ export const useInsightApi = () => {
   const getInsightStatus = () =>
     apiFetch<InsightStatus>('/api/insights/status')
 
-  return { getInsights, getInsightStatus }
+  const getActions = () =>
+    apiFetch<InsightAction[]>('/api/insights/actions')
+
+  const getForecast = (days = 30) =>
+    apiFetch<CashflowForecast>('/api/insights/forecast', {
+      query: { days }
+    })
+
+  const getAnomalies = () =>
+    apiFetch<InsightAnomaly[]>('/api/insights/anomalies')
+
+  return { getInsights, getInsightStatus, getActions, getForecast, getAnomalies }
 }

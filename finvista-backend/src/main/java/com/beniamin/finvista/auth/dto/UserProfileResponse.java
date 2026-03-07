@@ -11,6 +11,8 @@ public record UserProfileResponse(
 	String language,
 	String plan,
 	String role,
+	boolean onboardingCompleted,
+	String referralCode,
 	Instant createdAt
 ) {
 }

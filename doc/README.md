@@ -13,6 +13,8 @@ This folder is the source of truth for what has been implemented so far.
 - `CURRENCY_SYNC.md`: exchange-rate sync setup and behavior
 - `ADMIN_SETUP.md`: how to grant admin role and verify admin access
 - `PHASE2_FEATURES.md`: Phase 2 module map (budgets, goals, recurring, households, import, notifications)
+- `PRODUCT_EXCELLENCE.md`: onboarding/AI depth/pro reporting/mobile growth-layer implementation
+- `UPDATES_2026_03_07.md`: remember-me auth, notification subscription APIs, receipt links, budget recommendations, referral rewards
 - `DOCUMENTATION_WORKFLOW.md`: rule for documenting every new feature/change
 
 ## Documentation Rule (Effective Now)

@@ -4,6 +4,8 @@ definePageMeta({ middleware: ['auth'] })
 const authStore = useAuthStore()
 const toast = useToast()
 const { upgrade } = useBillingApi()
+const { getMyReferral } = useReferralApi()
+const goToOnboarding = () => navigateTo('/onboarding?rerun=1')
 
 await authStore.fetchMe()
 
@@ -30,6 +32,7 @@ const form = reactive({
 
 const saving = ref(false)
 const upgrading = ref(false)
+const referral = ref<{ referralCode: string; referralLink: string; successfulReferrals: number; rewardCredits: number; eligiblePendingRewards: number } | null>(null)
 const initials = computed(() =>
   (form.fullName || authStore.user?.fullName || 'U')
     .split(' ')
@@ -67,6 +70,22 @@ const onUpgrade = async () => {
     upgrading.value = false
   }
 }
+
+const copyReferral = async () => {
+  if (!referral.value?.referralLink) return
+  await navigator.clipboard.writeText(referral.value.referralLink)
+  toast.add({ title: 'Referral link copied' })
+}
+
+const loadReferral = async () => {
+  try {
+    referral.value = await getMyReferral()
+  } catch {
+    referral.value = null
+  }
+}
+
+await loadReferral()
 </script>
 
 <template>
@@ -161,8 +180,48 @@ const onUpgrade = async () => {
             <span class="font-medium">{{ authStore.user?.plan || 'FREE' }}</span>
           </div>
           <div class="pt-2">
-            <UButton size="xs" color="neutral" variant="soft" to="/dev/system">Open system debug</UButton>
+            <div class="flex flex-wrap gap-2">
+              <UButton size="xs" color="neutral" variant="soft" @click="goToOnboarding">Run onboarding again</UButton>
+              <UButton size="xs" color="neutral" variant="soft" to="/dev/system">Open system debug</UButton>
+            </div>
           </div>
+        </div>
+      </UCard>
+
+      <UCard class="md:col-span-2">
+        <template #header>
+          <div>
+            <h2 class="text-base font-semibold">Referral & growth</h2>
+            <p class="text-sm text-muted">Invite friends and track successful signups.</p>
+          </div>
+        </template>
+        <div v-if="!referral" class="text-sm text-muted">Referral data unavailable right now.</div>
+        <div v-else class="space-y-3">
+          <div class="grid gap-2 md:grid-cols-3">
+            <UCard>
+              <p class="text-xs text-muted">Referral code</p>
+              <p class="text-base font-semibold">{{ referral.referralCode }}</p>
+            </UCard>
+            <UCard>
+              <p class="text-xs text-muted">Successful referrals</p>
+              <p class="text-base font-semibold">{{ referral.successfulReferrals }}</p>
+            </UCard>
+            <UCard>
+              <p class="text-xs text-muted">Share link</p>
+              <p class="truncate text-sm">{{ referral.referralLink }}</p>
+            </UCard>
+          </div>
+          <div class="grid gap-2 md:grid-cols-2">
+            <UCard>
+              <p class="text-xs text-muted">Reward credits</p>
+              <p class="text-base font-semibold">{{ referral.rewardCredits }}</p>
+            </UCard>
+            <UCard>
+              <p class="text-xs text-muted">Pending eligible rewards</p>
+              <p class="text-base font-semibold">{{ referral.eligiblePendingRewards }}</p>
+            </UCard>
+          </div>
+          <UButton color="neutral" variant="soft" icon="i-lucide-copy" @click="copyReferral">Copy referral link</UButton>
         </div>
       </UCard>
 

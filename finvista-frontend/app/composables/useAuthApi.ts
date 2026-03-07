@@ -4,13 +4,13 @@ import {useApi} from "./useApi";
 export const useAuthApi = () => {
   const { apiFetch } = useApi()
 
-  const register = (payload: { fullName: string; email: string; password: string }) =>
+  const register = (payload: { fullName: string; email: string; password: string; referralCode?: string }) =>
     apiFetch<AuthResponse>('/api/auth/register', {
       method: 'POST',
       body: payload
     })
 
-  const login = (payload: { email: string; password: string }) =>
+  const login = (payload: { email: string; password: string; rememberMe?: boolean }) =>
     apiFetch<AuthResponse>('/api/auth/login', {
       method: 'POST',
       body: payload

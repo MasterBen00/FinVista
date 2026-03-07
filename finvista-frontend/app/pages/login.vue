@@ -5,7 +5,8 @@ const authStore = useAuthStore()
 const toast = useToast()
 const form = reactive({
   email: '',
-  password: ''
+  password: '',
+  rememberMe: false
 })
 const errors = reactive({
   email: '',
@@ -62,7 +63,8 @@ const submit = async () => {
   try {
     await authStore.loginUser({
       email: form.email.trim(),
-      password: form.password
+      password: form.password,
+      rememberMe: form.rememberMe
     })
     toast.add({ title: 'Welcome back', description: 'You are logged in.' })
     await navigateTo('/dashboard')
@@ -117,6 +119,7 @@ const submit = async () => {
           </div>
         </div>
         <div class="pt-2 sm:pl-[148px]">
+          <USwitch v-model="form.rememberMe" class="mb-3" label="Remember me on this device" />
           <UButton type="submit" :loading="submitting || authStore.loading" block>Login</UButton>
           <NuxtLink class="mt-2 inline-block text-xs text-primary-600 hover:underline" to="/forgot-password">
             Forgot password?

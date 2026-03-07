@@ -29,7 +29,7 @@ Standard error format (`application/problem+json`):
   - use this before first unsafe request if token cookie is missing
 
 - `POST /api/auth/register`
-  - body: `{ fullName, email, password }`
+  - body: `{ fullName, email, password, referralCode? }`
   - validations:
     - `fullName`: 2..120 chars
     - `email`: valid email
@@ -90,6 +90,44 @@ Auth rate limit (IP + path bucket):
     - `defaultCurrency`: 3 uppercase letters (`^[A-Z]{3}$`)
     - `language`: `en` or `bn`
   - returns updated `UserProfileResponse`
+
+### Onboarding
+
+- `GET /api/onboarding/status`
+  - returns onboarding progress:
+    - `completed`
+    - `hasTransactions`
+    - `hasBudgets`
+    - `hasCustomCategories`
+    - `sampleDataAvailable`
+
+- `POST /api/onboarding/complete`
+  - body:
+    - `fullName?`
+    - `defaultCurrency?`
+    - `language?`
+    - `seedSampleData` (boolean)
+    - `budgets[]`:
+      - `category`
+      - `type`
+      - `amount`
+      - `alertThresholdPercent?`
+  - marks onboarding completed and optionally seeds sample data and starter budgets
+
+- `POST /api/onboarding/sample-data`
+  - quick-start endpoint to seed sample transactions and complete onboarding
+
+### Referrals
+
+- `GET /api/referrals/me`
+  - returns:
+    - `referralCode`
+    - `referralLink`
+    - `successfulReferrals`
+
+- `POST /api/referrals/claim`
+  - body: `{ referralCode }`
+  - links current user to a referrer (one-time)
 
 ### Dashboard
 
@@ -183,6 +221,32 @@ Auth rate limit (IP + path bucket):
   - returns downloadable PDF bytes
   - `PRO` only
 
+- `GET /api/reports/templates`
+  - returns report templates:
+    - `key`, `title`, `description`, `proOnly`
+
+- `GET /api/reports/freelancer/summary?year=2026`
+  - `PRO` only
+  - returns yearly freelancer income summary + estimated tax reserve
+
+- `GET /api/reports/schedules`
+  - returns scheduled email report jobs for current user
+
+- `POST /api/reports/schedules`
+  - `PRO` only
+  - body:
+    - `templateKey` (`monthly_overview|spending_deep_dive|freelancer_tax`)
+    - `frequency` (`DAILY|WEEKLY|MONTHLY`)
+    - `timezone` (IANA, e.g. `Asia/Dhaka`)
+    - `emailTo`
+  - creates scheduled report email job
+
+- `PUT /api/reports/schedules/{id}/active?active=true|false`
+  - toggles schedule active state
+
+- `DELETE /api/reports/schedules/{id}`
+  - deletes schedule
+
 ### AI Insights
 
 - `GET /api/insights?days=60`
@@ -213,6 +277,26 @@ Auth rate limit (IP + path bucket):
     - `maxRequestsPerWindow`
     - `windowSeconds`
     - `dailyLimit`
+
+- `GET /api/insights/actions`
+  - returns actionable tasks derived from current spending behavior
+  - each item:
+    - `title`, `textEn`, `textBn`, `priority`, `route`
+
+- `GET /api/insights/forecast?days=30`
+  - returns cashflow projection:
+    - `daysProjected`
+    - `currentBalance`
+    - `projectedBalance`
+    - `projectedIncome`
+    - `projectedExpense`
+    - `riskLevel`
+    - `notes[]`
+
+- `GET /api/insights/anomalies`
+  - returns possible abnormal expense transactions:
+    - `transactionId`, `transactionDate`, `category`, `amount`, `severity`
+    - `reasonEn`, `reasonBn`
 
 ### Currency Sync Observability
 
@@ -455,12 +539,12 @@ Auth rate limit (IP + path bucket):
 
 - `POST /api/import/csv`
   - multipart form-data:
-    - `type`: `GENERIC | BKASH | NAGAD` (optional, default `GENERIC`)
+    - `type`: `GENERIC | BKASH` (optional, default `GENERIC`)
     - `file`: CSV file (required)
   - returns `CsvImportResponse` (`imported`, `skipped`, `errors`)
 
 - `GET /api/import/templates/csv?type=GENERIC`
-  - `type`: `GENERIC | BKASH | NAGAD`
+  - `type`: `GENERIC | BKASH`
   - returns downloadable template CSV
 
 ## Main Config Keys
@@ -528,3 +612,42 @@ Auth rate limit (IP + path bucket):
   - `app.currency.base-currency`
   - `app.currency.sync-cron`
   - `app.currency.timeout-seconds`
+
+## Recent Additions (2026-03-07)
+
+- `POST /api/auth/login`
+  - request supports optional `rememberMe: boolean`
+
+- `GET /api/notifications/unread`
+  - returns latest unread notifications for current user
+
+- `GET /api/notifications/push-subscriptions`
+  - list active browser push subscription records
+
+- `POST /api/notifications/push-subscriptions`
+  - register/update subscription
+  - request:
+    - `endpoint: string`
+    - `p256dh: string`
+    - `auth: string`
+
+- `DELETE /api/notifications/push-subscriptions`
+  - deactivate subscription by endpoint
+  - request:
+    - `endpoint: string`
+
+- `GET /api/budgets/recommendations`
+  - returns recommended budget amounts from recent expense history
+
+- `GET /api/referrals/me`
+  - response includes:
+    - `rewardCredits: number`
+    - `eligiblePendingRewards: number`
+
+- `POST /api/referrals/claim`
+  - response includes:
+    - `rewardCredits: number`
+    - `eligiblePendingRewards: number`
+
+- `POST /api/transactions`, `PUT /api/transactions/{id}`, `GET /api/transactions*`
+  - transaction payload/response supports optional `receiptUrl`

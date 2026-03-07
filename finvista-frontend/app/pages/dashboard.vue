@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Category } from '~/types/category'
 import type { DashboardSummary } from '~/types/dashboard'
-import type { InsightItem, InsightStatus } from '~/types/insight'
+import type { CashflowForecast, InsightAction, InsightAnomaly, InsightItem, InsightStatus } from '~/types/insight'
 import type { Transaction, TransactionPayload, TransactionType } from '~/types/transaction'
 import {
   ArcElement,
@@ -25,7 +25,7 @@ const { upgrade } = useBillingApi()
 const { getSummary } = useDashboardApi()
 const { listCategories } = useCategoryApi()
 const { createTransaction } = useTransactionApi()
-const { getInsights, getInsightStatus } = useInsightApi()
+const { getInsights, getInsightStatus, getActions, getForecast, getAnomalies } = useInsightApi()
 
 const loading = ref(true)
 const submitting = ref(false)
@@ -36,6 +36,9 @@ const insightStatus = ref<InsightStatus | null>(null)
 const summary = ref<DashboardSummary | null>(null)
 const categories = ref<Category[]>([])
 const insights = ref<InsightItem[]>([])
+const actions = ref<InsightAction[]>([])
+const forecast = ref<CashflowForecast | null>(null)
+const anomalies = ref<InsightAnomaly[]>([])
 const quickAddOpen = ref(false)
 const isPro = computed(() => authStore.user?.plan === 'PRO')
 
@@ -204,9 +207,21 @@ const loadInsights = async () => {
   insightsRequested.value = true
   insightsLoading.value = true
   try {
-    insights.value = await getInsights(60)
+    const [insightItems, actionItems, forecastItem, anomalyItems] = await Promise.all([
+      getInsights(60),
+      getActions(),
+      getForecast(30),
+      getAnomalies()
+    ])
+    insights.value = insightItems
+    actions.value = actionItems
+    forecast.value = forecastItem
+    anomalies.value = anomalyItems
   } catch (error: any) {
     insights.value = []
+    actions.value = []
+    forecast.value = null
+    anomalies.value = []
     toast.add({
       title: 'Failed to load AI insights',
       description: error?.message || 'Configure provider and try again',
@@ -390,6 +405,15 @@ await Promise.all([loadDashboard(), loadInsightStatus()])
         </template>
       </UAlert>
 
+      <UAlert
+        v-else-if="insightStatus && insightStatus.dailyLimit <= 5"
+        color="warning"
+        variant="soft"
+        title="Usage limit approaching"
+        description="You are on a lower AI quota. Upgrade plan policy for more frequent coaching refresh."
+        class="mb-3"
+      />
+
       <div v-if="insightsLoading" class="grid gap-3 md:grid-cols-2">
         <USkeleton class="h-28 w-full" />
         <USkeleton class="h-28 w-full" />
@@ -412,6 +436,55 @@ await Promise.all([loadDashboard(), loadInsightStatus()])
           </div>
         </UCard>
       </div>
+
+      <div v-if="insightsRequested && actions.length" class="mt-4 grid gap-3 md:grid-cols-2">
+        <UCard v-for="action in actions" :key="`${action.title}-${action.route}`" class="border-primary/20">
+          <p class="text-sm font-semibold">{{ action.title }}</p>
+          <p class="mt-1 text-sm">{{ action.textEn }}</p>
+          <p class="text-xs text-muted">{{ action.textBn }}</p>
+          <div class="mt-2 flex items-center justify-between">
+            <UBadge :color="action.priority === 'high' ? 'error' : action.priority === 'medium' ? 'warning' : 'success'" variant="soft">
+              {{ action.priority }}
+            </UBadge>
+            <UButton size="xs" color="neutral" variant="soft" :to="action.route">Take action</UButton>
+          </div>
+        </UCard>
+      </div>
+
+      <div v-if="insightsRequested && forecast" class="mt-4 grid gap-3 md:grid-cols-4">
+        <UCard>
+          <p class="text-xs text-muted">Forecast horizon</p>
+          <p class="text-base font-semibold">{{ forecast.daysProjected }} days</p>
+        </UCard>
+        <UCard>
+          <p class="text-xs text-muted">Projected balance</p>
+          <p class="text-base font-semibold">{{ formatMoney(forecast.projectedBalance) }}</p>
+        </UCard>
+        <UCard>
+          <p class="text-xs text-muted">Projected income</p>
+          <p class="text-base font-semibold text-emerald-600">{{ formatMoney(forecast.projectedIncome) }}</p>
+        </UCard>
+        <UCard>
+          <p class="text-xs text-muted">Projected expense</p>
+          <p class="text-base font-semibold text-rose-600">{{ formatMoney(forecast.projectedExpense) }}</p>
+        </UCard>
+      </div>
+
+      <UCard v-if="insightsRequested && anomalies.length" class="mt-4">
+        <template #header><h3 class="text-sm font-semibold">Potential spending anomalies</h3></template>
+        <div class="space-y-2">
+          <div v-for="item in anomalies" :key="item.transactionId" class="flex items-center justify-between gap-3 rounded-lg border border-default p-2 text-sm">
+            <div>
+              <p class="font-medium">{{ item.category }} · {{ item.transactionDate }}</p>
+              <p class="text-xs text-muted">{{ item.reasonEn }}</p>
+            </div>
+            <div class="text-right">
+              <p class="font-semibold">{{ formatMoney(item.amount) }}</p>
+              <UBadge :color="item.severity === 'high' ? 'error' : 'warning'" variant="soft">{{ item.severity }}</UBadge>
+            </div>
+          </div>
+        </div>
+      </UCard>
     </UCard>
 
     <UCard>

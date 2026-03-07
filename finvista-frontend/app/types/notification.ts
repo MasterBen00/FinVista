@@ -15,3 +15,11 @@ export interface NotificationPreference {
   recurringEmail: boolean
   systemEmail: boolean
 }
+
+export interface PushSubscriptionRecord {
+  id: string
+  endpoint: string
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}

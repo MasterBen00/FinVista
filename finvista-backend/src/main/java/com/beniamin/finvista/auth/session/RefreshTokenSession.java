@@ -41,6 +41,9 @@ public class RefreshTokenSession {
 	@Column(name = "replaced_by_token_id")
 	private UUID replacedByTokenId;
 
+	@Column(name = "remember_me", nullable = false)
+	private boolean rememberMe;
+
 	@PrePersist
 	void onCreate() {
 		if (createdAt == null) {

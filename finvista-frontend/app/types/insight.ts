@@ -19,3 +19,31 @@ export interface InsightStatus {
   windowSeconds: number
   dailyLimit: number
 }
+
+export interface InsightAction {
+  title: string
+  textEn: string
+  textBn: string
+  priority: 'low' | 'medium' | 'high'
+  route: string
+}
+
+export interface CashflowForecast {
+  daysProjected: number
+  currentBalance: string
+  projectedBalance: string
+  projectedIncome: string
+  projectedExpense: string
+  riskLevel: 'low' | 'medium' | 'high'
+  notes: string[]
+}
+
+export interface InsightAnomaly {
+  transactionId: string
+  transactionDate: string
+  category: string
+  amount: string
+  severity: 'medium' | 'high'
+  reasonEn: string
+  reasonBn: string
+}

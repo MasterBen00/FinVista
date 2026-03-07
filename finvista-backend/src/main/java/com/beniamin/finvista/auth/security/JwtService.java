@@ -32,7 +32,11 @@ public class JwtService {
 	}
 
 	public TokenPayload generateRefreshToken(UUID userId, String email, UUID tokenId) {
-		Instant expiresAt = Instant.now().plus(securityProperties.jwt().refreshTokenDays(), ChronoUnit.DAYS);
+		return generateRefreshToken(userId, email, tokenId, securityProperties.jwt().refreshTokenDays());
+	}
+
+	public TokenPayload generateRefreshToken(UUID userId, String email, UUID tokenId, int refreshDays) {
+		Instant expiresAt = Instant.now().plus(refreshDays, ChronoUnit.DAYS);
 		String token = buildToken(userId, email, "refresh", expiresAt, tokenId);
 		return new TokenPayload(token, expiresAt, tokenId);
 	}

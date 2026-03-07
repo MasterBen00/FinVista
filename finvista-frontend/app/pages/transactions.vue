@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { Transaction, TransactionPayload, TransactionType } from '~/types/transaction'
 import type { Category } from '~/types/category'
+import type { DateValue } from '@internationalized/date'
+import { parseDate } from '@internationalized/date'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -38,10 +40,37 @@ const form = reactive({
   category: '',
   description: '',
   notes: '',
+  receiptUrl: '',
   fromAccount: '',
   toAccount: '',
   transactionDate: new Date().toISOString().slice(0, 10)
 })
+
+const filterDateFromValue = computed<DateValue | undefined>({
+  get: () => (filters.dateFrom ? parseDate(filters.dateFrom) : undefined),
+  set: (value) => {
+    filters.dateFrom = value ? value.toString() : ''
+  }
+})
+
+const filterDateToValue = computed<DateValue | undefined>({
+  get: () => (filters.dateTo ? parseDate(filters.dateTo) : undefined),
+  set: (value) => {
+    filters.dateTo = value ? value.toString() : ''
+  }
+})
+
+const transactionDateValue = computed<DateValue | undefined>({
+  get: () => (form.transactionDate ? parseDate(form.transactionDate) : undefined),
+  set: (value) => {
+    form.transactionDate = value ? value.toString() : ''
+  }
+})
+
+const displayDate = (value?: DateValue) => {
+  if (!value) return 'Select date'
+  return value.toString()
+}
 
 const fieldErrors = reactive({
   amount: '',
@@ -85,6 +114,7 @@ const resetForm = () => {
   form.category = ''
   form.description = ''
   form.notes = ''
+  form.receiptUrl = ''
   form.fromAccount = ''
   form.toAccount = ''
   form.transactionDate = new Date().toISOString().slice(0, 10)
@@ -101,6 +131,7 @@ const toPayload = (): TransactionPayload => ({
   category: form.category.trim(),
   description: form.description.trim(),
   notes: form.notes.trim(),
+  receiptUrl: form.receiptUrl.trim(),
   fromAccount: form.fromAccount.trim(),
   toAccount: form.toAccount.trim(),
   transactionDate: form.transactionDate
@@ -212,6 +243,7 @@ const editTransaction = (tx: Transaction) => {
   form.category = tx.category
   form.description = tx.description || ''
   form.notes = tx.notes || ''
+  form.receiptUrl = tx.receiptUrl || ''
   form.fromAccount = tx.fromAccount || ''
   form.toAccount = tx.toAccount || ''
   form.transactionDate = tx.transactionDate
@@ -257,8 +289,22 @@ await Promise.all([loadTransactions(), loadCategories()])
         <UInput v-model="filters.search" placeholder="Search description/notes" />
         <USelect v-model="filters.type" :items="[{ label: 'All types', value: ALL_TYPES }, ...typeItems]" />
         <USelect v-model="filters.category" :items="filterCategoryItems" />
-        <UInput v-model="filters.dateFrom" type="date" />
-        <UInput v-model="filters.dateTo" type="date" />
+        <UPopover>
+          <UButton color="neutral" variant="outline" class="justify-start font-normal">
+            {{ filters.dateFrom ? `From: ${displayDate(filterDateFromValue)}` : 'From date' }}
+          </UButton>
+          <template #content>
+            <UCalendar v-model="filterDateFromValue" class="p-2" />
+          </template>
+        </UPopover>
+        <UPopover>
+          <UButton color="neutral" variant="outline" class="justify-start font-normal">
+            {{ filters.dateTo ? `To: ${displayDate(filterDateToValue)}` : 'To date' }}
+          </UButton>
+          <template #content>
+            <UCalendar v-model="filterDateToValue" class="p-2" />
+          </template>
+        </UPopover>
         <div class="grid grid-cols-2 gap-3">
           <UInput v-model="filters.month" type="number" min="1" max="12" placeholder="Month" />
           <UInput v-model="filters.year" type="number" min="1970" max="2200" placeholder="Year" />
@@ -292,9 +338,17 @@ await Promise.all([loadTransactions(), loadCategories()])
           <UInput v-model="form.toAccount" placeholder="To account (e.g. Bank)" />
           <p v-if="fieldErrors.transfer" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.transfer }}</p>
         </template>
-        <UInput v-model="form.transactionDate" type="date" required />
+        <UPopover>
+          <UButton color="neutral" variant="outline" class="justify-start font-normal">
+            {{ form.transactionDate ? displayDate(transactionDateValue) : 'Transaction date' }}
+          </UButton>
+          <template #content>
+            <UCalendar v-model="transactionDateValue" class="p-2" />
+          </template>
+        </UPopover>
         <p v-if="fieldErrors.transactionDate" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.transactionDate }}</p>
         <UInput v-model="form.description" placeholder="Description (optional)" />
+        <UInput v-model="form.receiptUrl" placeholder="Receipt URL (optional)" />
         <UTextarea v-model="form.notes" class="md:col-span-2" placeholder="Notes (optional)" :rows="3" />
         <div class="md:col-span-2 flex flex-wrap gap-2">
           <UButton type="submit" :loading="submitting">{{ editingId ? 'Update' : 'Add' }}</UButton>
@@ -337,6 +391,15 @@ await Promise.all([loadTransactions(), loadCategories()])
               <p class="font-semibold">{{ formatAmount(tx) }}</p>
               <p v-if="tx.description" class="text-sm text-muted">{{ tx.description }}</p>
               <p v-if="tx.notes" class="text-sm text-muted">{{ tx.notes }}</p>
+              <a
+                v-if="tx.receiptUrl"
+                :href="tx.receiptUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-sm text-primary-600 hover:underline"
+              >
+                View receipt
+              </a>
               <p v-if="tx.type === 'TRANSFER' && (tx.fromAccount || tx.toAccount)" class="text-sm text-muted">
                 {{ tx.fromAccount || '-' }} -> {{ tx.toAccount || '-' }}
               </p>

@@ -21,6 +21,10 @@ Status: Implemented
 - Password reset request + confirm flow with one-time token
 - Real email delivery support for password reset
 - Auth endpoint rate limiting
+- Remember-me login option:
+  - login payload now supports `rememberMe`
+  - issues longer refresh session lifetime when enabled
+  - persisted server-side per refresh session (`remember_me`)
 
 ### 2. Transactions
 
@@ -37,6 +41,7 @@ Status: Implemented
 - Dashboard quick add modal
 - Transfer support with source/destination account IDs
 - Transfer validation rules on backend + frontend
+- Optional receipt link per transaction (`receiptUrl`) displayed in transaction history
 
 ### 3. Categories
 
@@ -144,6 +149,7 @@ Status: Implemented
 - Budget CRUD for month/year period
 - Budget usage status endpoint
 - Alert check endpoint that generates in-app notifications
+- Smart budget recommendations endpoint based on last 3 months expense history (`/api/budgets/recommendations`)
 
 ### 2. Recurring transactions
 
@@ -188,12 +194,12 @@ Status: Implemented
 - Owner/member role model with strict access checks
 - Shared household views for transactions, report summary, and budget status
 
-### 7. bKash / Nagad CSV templates
+### 7. bKash CSV templates
 
 Status: Implemented
 
 - Template download endpoint with typed variants
-- Import parser supports `BKASH` and `NAGAD` mappings
+- Import parser supports `BKASH` mapping
 
 ### 8. Notifications (in-app/email)
 
@@ -215,3 +221,65 @@ Status: Implemented
 - Audit logs for sensitive actions (billing, household membership, password reset)
 - Scheduled retention cleanup for audit/webhook/email/password-reset data
 - Ops retention status endpoint with backup policy summary
+
+### 12. Notification Delivery Maturity
+
+Status: Implemented
+
+- Added unread notifications endpoint (`/api/notifications/unread`) for lightweight client polling
+- Added push-subscription management endpoints:
+  - `GET /api/notifications/push-subscriptions`
+  - `POST /api/notifications/push-subscriptions`
+  - `DELETE /api/notifications/push-subscriptions`
+- Frontend plugin now polls unread notifications and shows browser notifications when permission is granted.
+
+## Product Excellence Layer
+
+Status: Implemented (phase in progress)
+
+### 1. Better onboarding
+
+- Dedicated first-run onboarding wizard page (`/onboarding`)
+- Onboarding status API + completion API
+- Optional sample data mode for instant exploration
+- Guided starter budget setup inside onboarding flow
+- Middleware redirect ensures new users finish onboarding before full app navigation
+
+### 2. Stronger AI value
+
+- Actionable tasks endpoint (`/api/insights/actions`)
+- Cashflow forecast endpoint (`/api/insights/forecast`)
+- Anomaly detection endpoint (`/api/insights/anomalies`)
+- Dashboard AI section now includes:
+  - insights cards
+  - action cards with deep links
+  - forecast risk panel
+  - anomaly list
+
+### 3. Pro feature depth
+
+- Report templates endpoint
+- Freelancer tax/income summary endpoint
+- Scheduled report email module:
+  - CRUD-ish API (create/list/toggle/delete schedules)
+  - background scheduler worker sends due reports
+
+### 4. Mobile-grade UX
+
+- Offline write queue for unsafe API calls (`POST/PUT/PATCH/DELETE`)
+- Background sync attempts on reconnect and timed interval
+- Notifications page now includes browser notification enable action
+- Manual offline queue flush action for debug/recovery
+
+### 5. Growth loops
+
+- Referral system:
+  - referral code generation
+  - referral link sharing
+  - claim referral code
+  - success count visibility
+- Referral rewards:
+  - reward credits accumulate for referrer when referred users become active (>= 3 transactions)
+  - referral summary now includes `rewardCredits` and `eligiblePendingRewards`
+- Registration supports referral code input (including auto-prefill from `?ref=...`)
+- Profile page includes referral sharing card

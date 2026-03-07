@@ -156,39 +156,42 @@ const navGroups = [
           <UButton variant="ghost" to="/pricing" @click="closeMenus">Pricing</UButton>
 
           <template v-if="authStore.isAuthenticated">
-            <UButton variant="ghost" to="/dashboard" @click="closeMenus">Dashboard</UButton>
-            <UButton variant="ghost" to="/transactions" @click="closeMenus">Transactions</UButton>
+            <template v-if="authStore.user?.onboardingCompleted">
+              <UButton variant="ghost" to="/dashboard" @click="closeMenus">Dashboard</UButton>
+              <UButton variant="ghost" to="/transactions" @click="closeMenus">Transactions</UButton>
 
-            <div v-for="group in navGroups" :key="group.label" class="relative hidden md:block">
-              <button
-                type="button"
-                class="rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-50"
-                :class="{ 'bg-slate-100 dark:bg-slate-800': openDesktopGroup === group.label }"
-                @click.stop="toggleDesktopGroup(group.label)"
-              >
-                {{ group.label }}
-              </button>
-              <div
-                v-if="openDesktopGroup === group.label"
-                class="absolute right-0 z-[70] mt-2 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
-              >
-                <NuxtLink
-                  v-for="item in group.items"
-                  :key="item.to"
-                  :to="item.to"
-                  class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                  @click="closeMenus"
+              <div v-for="group in navGroups" :key="group.label" class="relative hidden md:block">
+                <button
+                  type="button"
+                  class="rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+                  :class="{ 'bg-slate-100 dark:bg-slate-800': openDesktopGroup === group.label }"
+                  @click.stop="toggleDesktopGroup(group.label)"
                 >
-                  {{ item.label }}
-                </NuxtLink>
+                  {{ group.label }}
+                </button>
+                <div
+                  v-if="openDesktopGroup === group.label"
+                  class="absolute right-0 z-[70] mt-2 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <NuxtLink
+                    v-for="item in group.items"
+                    :key="item.to"
+                    :to="item.to"
+                    class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    @click="closeMenus"
+                  >
+                    {{ item.label }}
+                  </NuxtLink>
+                </div>
               </div>
-            </div>
+            </template>
+            <UButton v-else variant="ghost" to="/onboarding" @click="closeMenus">Onboarding</UButton>
 
             <UButton variant="ghost" to="/profile" @click="closeMenus">Profile</UButton>
             <UButton v-if="authStore.user?.role === 'ADMIN'" variant="ghost" to="/admin" @click="closeMenus">Admin</UButton>
           </template>
 
-          <div v-if="authStore.isAuthenticated" class="relative md:hidden">
+          <div v-if="authStore.isAuthenticated && authStore.user?.onboardingCompleted" class="relative md:hidden">
             <button
               type="button"
               class="rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-50"

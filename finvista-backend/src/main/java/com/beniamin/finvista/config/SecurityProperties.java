@@ -13,6 +13,7 @@ public record SecurityProperties(
 		String issuer,
 		int accessTokenMinutes,
 		int refreshTokenDays,
+		int rememberMeRefreshTokenDays,
 		String secret,
 		boolean cookieSecure
 	) {

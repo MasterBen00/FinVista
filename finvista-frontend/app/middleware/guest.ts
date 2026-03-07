@@ -6,6 +6,6 @@ export default defineNuxtRouteMiddleware(async () => {
     await authStore.fetchMe()
   }
   if (authStore.isAuthenticated) {
-    return navigateTo('/dashboard')
+    return navigateTo(authStore.user?.onboardingCompleted ? '/dashboard' : '/onboarding')
   }
 })

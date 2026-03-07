@@ -11,6 +11,8 @@ const loading = ref(false)
 const submitting = ref(false)
 const editingId = ref<string | null>(null)
 const categories = ref<Category[]>([])
+const deleteModalOpen = ref(false)
+const pendingDeleteCategory = ref<Category | null>(null)
 
 const form = reactive({
   name: '',
@@ -93,14 +95,26 @@ const removeCategory = async (category: Category) => {
     toast.add({ title: 'Default categories cannot be deleted', color: 'warning' })
     return
   }
-  if (!confirm(`Delete "${category.name}" category?`)) return
+  pendingDeleteCategory.value = category
+  deleteModalOpen.value = true
+}
+
+const confirmDeleteCategory = async () => {
+  if (!pendingDeleteCategory.value) return
   try {
-    await deleteCategory(category.id)
+    await deleteCategory(pendingDeleteCategory.value.id)
     toast.add({ title: 'Category deleted' })
+    deleteModalOpen.value = false
+    pendingDeleteCategory.value = null
     await loadCategories()
   } catch (error: any) {
     toast.add({ title: 'Delete failed', description: error?.message || 'Try again', color: 'error' })
   }
+}
+
+const closeDeleteModal = () => {
+  deleteModalOpen.value = false
+  pendingDeleteCategory.value = null
 }
 
 await loadCategories()
@@ -164,5 +178,27 @@ await loadCategories()
         </div>
       </div>
     </UCard>
+
+    <UModal v-model:open="deleteModalOpen" title="Delete category">
+      <template #body>
+        <p class="text-sm text-muted">
+          Are you sure you want to delete
+          <span class="font-semibold text-default">{{ pendingDeleteCategory?.name }}</span>?
+          This action cannot be undone.
+        </p>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="soft"
+            @click="closeDeleteModal"
+          >
+            Cancel
+          </UButton>
+          <UButton color="error" @click="confirmDeleteCategory">Delete</UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

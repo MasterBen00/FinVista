@@ -14,6 +14,7 @@ public record TransactionResponse(
 	String category,
 	String description,
 	String notes,
+	String receiptUrl,
 	String fromAccount,
 	String toAccount,
 	UUID accountId,

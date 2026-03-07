@@ -4,7 +4,7 @@ export const useImportApi = () => {
   const config = useRuntimeConfig()
   const { apiFetch } = useApi()
 
-  const importCsv = async (type: 'GENERIC' | 'BKASH' | 'NAGAD', file: File) => {
+  const importCsv = async (type: 'GENERIC' | 'BKASH', file: File) => {
     const form = new FormData()
     form.append('file', file)
     return await apiFetch<CsvImportResponse>('/api/import/csv', {
@@ -14,7 +14,7 @@ export const useImportApi = () => {
     })
   }
 
-  const downloadTemplate = async (type: 'GENERIC' | 'BKASH' | 'NAGAD') => {
+  const downloadTemplate = async (type: 'GENERIC' | 'BKASH') => {
     const response = await $fetch.raw('/api/import/templates/csv', {
       baseURL: config.public.apiBaseUrl,
       credentials: 'include',

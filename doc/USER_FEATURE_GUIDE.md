@@ -14,6 +14,22 @@ How users use it:
 - Log in with email and password.
 - Log out from the app menu.
 - If password is forgotten, request reset email and set a new password from the reset link.
+- Optionally register with a referral code from a friend link.
+
+## 1.1) First-Run Onboarding
+
+What this feature is:
+
+- A guided setup flow so new users can start with the right preferences and budgets.
+
+How users use it:
+
+- After first login/register, user is redirected to `/onboarding`.
+- Set name, currency, and language.
+- Add starter category budgets.
+- Optionally enable sample data mode for demo transactions.
+- Finish setup to unlock the full app navigation.
+- Existing users can re-run onboarding from Profile (`Run onboarding again`) to reconfigure setup.
 
 ## 2) Profile Settings
 
@@ -93,6 +109,10 @@ How users use it:
 - Read short coaching cards in English and Bangla.
 - Refresh insights manually.
 - Upgrade to PRO to unlock insights.
+- See extra AI value on dashboard:
+  - actionable tasks with direct page links
+  - cashflow forecast with risk level
+  - anomaly detection for unusually high expenses
 
 ## 8) Multi-currency
 
@@ -194,7 +214,7 @@ How users use it:
 
 - Download template CSV.
 - Fill data in correct format.
-- Upload CSV with selected type (`GENERIC`, `BKASH`, `NAGAD`).
+- Upload CSV with selected type (`GENERIC`, `BKASH`).
 
 ## 16) PWA Experience
 
@@ -207,6 +227,7 @@ How users use it:
 - Install app from browser prompt.
 - Open it from home screen.
 - See offline indicator when connection is down.
+- When offline, write actions are queued and synced automatically after reconnection.
 
 ## 17) Pricing Page
 
@@ -229,7 +250,7 @@ What this feature is:
 
 How users use it:
 
-- Open the `Admin` page (authenticated user with valid admin key).
+- Open the `Admin` page (authenticated user with `ADMIN` role).
 - Login with an account that has `ADMIN` role and load:
   - business overview metrics
   - user list search
@@ -237,3 +258,40 @@ How users use it:
   - email delivery logs
   - runtime config snapshot
 - Manage per-user plan/feature overrides from plan override section.
+
+## 19) Referrals & Invites
+
+What this feature is:
+
+- A growth and invite loop where users share referral links and track successful signups.
+
+How users use it:
+
+- Open profile and copy referral link/code.
+- Share link with friends.
+- Friend registers with the code (auto-filled from URL if present).
+- Referrer sees successful referral count in profile.
+
+## 20) Scheduled Report Emails (Pro)
+
+What this feature is:
+
+- Automatic report delivery to email on daily/weekly/monthly schedule.
+
+How users use it:
+
+- Open reports page.
+- Select report template + frequency + recipient email.
+- Create schedule.
+- Pause/resume or delete schedule later from the same page.
+
+## 21) Freelancer Tax Summary (Pro)
+
+What this feature is:
+
+- Yearly freelancer-income analytics with reserve suggestion for tax planning.
+
+How users use it:
+
+- Open reports page on Pro plan.
+- View yearly freelance income, monthly average, and estimated reserve amount.

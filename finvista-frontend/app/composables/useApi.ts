@@ -4,6 +4,8 @@ export const useApi = () => {
   const config = useRuntimeConfig()
   const ssrHeaders = import.meta.server ? useRequestHeaders(['cookie']) : undefined
   const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+  const offlineSync = import.meta.client ? useOfflineSync() : null
+  const queuedMessage = 'You are offline. Action queued and will sync automatically.'
 
   const csrfFromCookie = () => {
     if (import.meta.client) {
@@ -35,6 +37,15 @@ export const useApi = () => {
         ...((options.headers as Record<string, string>) || {})
       }
       if (unsafeMethods.has(method)) {
+        if (import.meta.client && !navigator.onLine && offlineSync) {
+          offlineSync.enqueue({
+            path,
+            method: method as 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+            body: (options as any).body,
+            query: (options as any).query
+          })
+          throw new Error(queuedMessage)
+        }
         const csrfToken = await ensureCsrfToken()
         if (csrfToken) {
           headers['X-XSRF-TOKEN'] = csrfToken
@@ -48,6 +59,19 @@ export const useApi = () => {
         headers
       })
     } catch (error: any) {
+      if (error?.message === queuedMessage) {
+        throw error
+      }
+      const method = String(options.method || 'GET').toUpperCase()
+      if (import.meta.client && unsafeMethods.has(method) && offlineSync && !navigator.onLine) {
+        offlineSync.enqueue({
+          path,
+          method: method as 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+          body: (options as any).body,
+          query: (options as any).query
+        })
+        throw new Error(queuedMessage)
+      }
       const data = error?.data as ApiErrorResponse | undefined
       const message = data?.message || data?.detail || 'Request failed'
       throw new Error(message)

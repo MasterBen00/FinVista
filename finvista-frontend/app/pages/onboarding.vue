@@ -5,6 +5,7 @@ definePageMeta({ middleware: ['auth'] })
 
 const authStore = useAuthStore()
 const toast = useToast()
+const { t } = useI18n()
 const route = useRoute()
 const { getStatus, complete, seedSampleData } = useOnboardingApi()
 
@@ -57,7 +58,7 @@ const load = async () => {
     form.defaultCurrency = authStore.user?.defaultCurrency || 'BDT'
     form.language = (authStore.user?.language || 'en') as 'en' | 'bn'
   } catch (error: any) {
-    toast.add({ title: 'Failed to load onboarding', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.failed_to_load_onboarding'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     loading.value = false
   }
@@ -68,10 +69,10 @@ const useSampleDataOnly = async () => {
   try {
     await seedSampleData()
     await authStore.fetchMe()
-    toast.add({ title: 'Sample data ready', description: 'You can now explore FinVista with demo records.' })
+    toast.add({ title: t('text.sample_data_ready'), description: t('You can now explore FinVista with demo records.') })
     await navigateTo('/dashboard')
   } catch (error: any) {
-    toast.add({ title: 'Sample data failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.sample_data_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     submitting.value = false
   }
@@ -89,10 +90,10 @@ const finish = async () => {
       budgets: validBudgets
     })
     await authStore.fetchMe()
-    toast.add({ title: 'Setup complete', description: 'Your workspace is ready.' })
+    toast.add({ title: t('text.setup_complete'), description: t('Your workspace is ready.') })
     await navigateTo('/dashboard')
   } catch (error: any) {
-    toast.add({ title: 'Onboarding failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.onboarding_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     submitting.value = false
   }

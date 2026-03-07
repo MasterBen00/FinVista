@@ -16,6 +16,7 @@ definePageMeta({ middleware: ['auth'] })
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, PointElement, LineElement)
 
 const toast = useToast()
+const { t } = useI18n()
 const { getSummary, exportCsv, exportPdf, getTemplates, getFreelancerSummary, listSchedules, createSchedule, deleteSchedule, toggleSchedule } = useReportApi()
 const authStore = useAuthStore()
 const { upgrade } = useBillingApi()
@@ -124,7 +125,7 @@ const chartOptions = {
 
 const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
+  const link = document.createElement('text.a')
   link.href = url
   link.download = filename
   document.body.appendChild(link)
@@ -135,7 +136,7 @@ const downloadBlob = (blob: Blob, filename: string) => {
 
 const loadSummary = async () => {
   if (!isPro.value && filters.mode === 'custom') {
-    toast.add({ title: 'Pro required', description: 'Custom range reports are available on Pro.', color: 'warning' })
+    toast.add({ title: t('text.pro_required'), description: t('Custom range reports are available on Pro.'), color: 'warning' })
     filters.mode = 'month'
     return
   }
@@ -146,7 +147,7 @@ const loadSummary = async () => {
     lastLoadedAt.value = new Date().toISOString()
   } catch (error: any) {
     loadError.value = error?.message || 'Try again'
-    toast.add({ title: 'Failed to load report', description: loadError.value, color: 'error' })
+    toast.add({ title: t('text.failed_to_load_report'), description: loadError.value, color: 'error' })
   } finally {
     loading.value = false
   }
@@ -179,7 +180,7 @@ const loadExtras = async () => {
 
 const onExportCsv = async () => {
   if (!isPro.value) {
-    toast.add({ title: 'Pro required', description: 'CSV export is a Pro feature.', color: 'warning' })
+    toast.add({ title: t('text.pro_required'), description: t('CSV export is a Pro feature.'), color: 'warning' })
     return
   }
   exportingCsv.value = true
@@ -187,7 +188,7 @@ const onExportCsv = async () => {
     const blob = await exportCsv(buildQuery())
     downloadBlob(blob, 'finvista-report.csv')
   } catch (error: any) {
-    toast.add({ title: 'CSV export failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.csv_export_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     exportingCsv.value = false
   }
@@ -195,7 +196,7 @@ const onExportCsv = async () => {
 
 const onExportPdf = async () => {
   if (!isPro.value) {
-    toast.add({ title: 'Pro required', description: 'PDF export is a Pro feature.', color: 'warning' })
+    toast.add({ title: t('text.pro_required'), description: t('PDF export is a Pro feature.'), color: 'warning' })
     return
   }
   exportingPdf.value = true
@@ -203,7 +204,7 @@ const onExportPdf = async () => {
     const blob = await exportPdf(buildQuery())
     downloadBlob(blob, 'finvista-report.pdf')
   } catch (error: any) {
-    toast.add({ title: 'PDF export failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.pdf_export_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     exportingPdf.value = false
   }
@@ -214,9 +215,9 @@ const onUpgrade = async () => {
   try {
     const updated = await upgrade()
     authStore.setUser(updated)
-    toast.add({ title: 'Plan upgraded', description: 'Advanced reports are now unlocked.' })
+    toast.add({ title: t('text.plan_upgraded'), description: t('Advanced reports are now unlocked.') })
   } catch (error: any) {
-    toast.add({ title: 'Upgrade failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.upgrade_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     upgrading.value = false
   }
@@ -233,9 +234,9 @@ const submitSchedule = async () => {
       emailTo: scheduleForm.emailTo.trim()
     })
     schedules.value = [item, ...schedules.value]
-    toast.add({ title: 'Schedule created' })
+    toast.add({ title: t('text.schedule_created') })
   } catch (error: any) {
-    toast.add({ title: 'Schedule failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.schedule_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     creatingSchedule.value = false
   }
@@ -254,7 +255,7 @@ const confirmRemoveSchedule = async () => {
     deleteModalOpen.value = false
     pendingDeleteScheduleId.value = null
   } catch (error: any) {
-    toast.add({ title: 'Delete failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.delete_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   }
 }
 
@@ -263,7 +264,7 @@ const toggleScheduleItem = async (item: ReportSchedule) => {
     const updated = await toggleSchedule(item.id, !item.active)
     schedules.value = schedules.value.map(entry => (entry.id === updated.id ? updated : entry))
   } catch (error: any) {
-    toast.add({ title: 'Update failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.update_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   }
 }
 
@@ -278,7 +279,7 @@ if (!scheduleForm.emailTo) {
     <UCard>
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h1 class="text-xl font-semibold">Reports</h1>
+          <h1 class="text-xl font-semibold">{{ t('text.reports') }}</h1>
           <AppFreshnessBadge :at="lastLoadedAt" label="Updated" />
         </div>
       </template>
@@ -301,12 +302,12 @@ if (!scheduleForm.emailTo) {
       </div>
 
       <div class="mt-3 flex flex-wrap gap-2">
-        <UButton :loading="loading" @click="loadSummary">Generate summary</UButton>
-        <UButton color="neutral" variant="soft" @click="loadExtras">Refresh pro insights</UButton>
-        <UButton color="neutral" variant="soft" :loading="exportingCsv" :disabled="!isPro" @click="onExportCsv">Export CSV</UButton>
-        <UButton color="neutral" variant="soft" :loading="exportingPdf" :disabled="!isPro" @click="onExportPdf">Export PDF</UButton>
+        <UButton :loading="loading" @click="loadSummary">{{ t('text.generate_summary') }}</UButton>
+        <UButton color="neutral" variant="soft" @click="loadExtras">{{ t('text.refresh_pro_insights') }}</UButton>
+        <UButton color="neutral" variant="soft" :loading="exportingCsv" :disabled="!isPro" @click="onExportCsv">{{ t('text.export_csv') }}</UButton>
+        <UButton color="neutral" variant="soft" :loading="exportingPdf" :disabled="!isPro" @click="onExportPdf">{{ t('text.export_pdf') }}</UButton>
         <UBadge color="neutral" variant="soft">
-          Summary currency: {{ summary?.summaryCurrency || authStore.user?.defaultCurrency || 'BDT' }}
+          {{ t('text.summary_currency') }} {{ summary?.summaryCurrency || authStore.user?.defaultCurrency || 'BDT' }}
         </UBadge>
       </div>
 
@@ -331,17 +332,17 @@ if (!scheduleForm.emailTo) {
         class="mt-3"
         color="warning"
         variant="soft"
-        title="Advanced reports are a Pro feature"
-        description="Custom date range and CSV/PDF export are available on Pro."
+        :title="t('text.advanced_reports_are_a_pro_feature')"
+        :description="t('Custom date range and CSV/PDF export are available on Pro.')"
       >
         <template #actions>
-          <UButton size="xs" color="warning" variant="solid" :loading="upgrading" @click="onUpgrade">Upgrade</UButton>
+          <UButton size="xs" color="warning" variant="solid" :loading="upgrading" @click="onUpgrade">{{ t('text.upgrade') }}</UButton>
         </template>
       </UAlert>
 
       <AppErrorState
         v-if="loadError && !loading"
-        title="Could not load report"
+        :title="t('text.could_not_load_report')"
         :description="loadError"
         @retry="loadSummary"
       />

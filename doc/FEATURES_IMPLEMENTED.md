@@ -42,6 +42,7 @@ Status: Implemented
 - Transfer support with source/destination account IDs
 - Transfer validation rules on backend + frontend
 - Optional receipt link per transaction (`receiptUrl`) displayed in transaction history
+- Receipt upload API (`/api/transactions/receipts`) with file validation and authenticated file access
 
 ### 3. Categories
 
@@ -127,7 +128,7 @@ Status: Implemented
 - Mock provider simulation endpoint for local dev
 - Public pricing plans endpoint for FREE vs PRO comparison
 - Dedicated pricing page in frontend
-- Admin per-user plan override API (protected by admin key)
+- Admin per-user plan override API (protected by authenticated `ADMIN` role)
 
 ### 10. Admin Business Dashboard
 

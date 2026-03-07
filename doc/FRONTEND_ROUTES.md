@@ -47,6 +47,7 @@ Frontend base (local): `http://localhost:3000`
 - `/transactions` (protected)
   - List + filters + pagination
   - Create/update/delete transaction form
+  - Receipt file upload and secure receipt link preview
   - Transfer fields (`accountId`, `toAccountId`) for `TRANSFER`
 - `/categories` (protected)
   - Manage custom categories
@@ -108,7 +109,7 @@ Frontend base (local): `http://localhost:3000`
   - AI failover chain and plan quota details
   - Currency sync status card
   - Retention and backup policy status card
-  - Admin plan override panel (requires admin key)
+  - Admin plan override panel (requires authenticated `ADMIN` role)
 
 ## Shared UI Behavior
 

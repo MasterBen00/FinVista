@@ -135,6 +135,11 @@ public class TransactionService {
 		transactionRepository.delete(entry);
 	}
 
+	@Transactional(readOnly = true)
+	public void requireAuthenticated(Authentication authentication) {
+		requirePrincipal(authentication);
+	}
+
 	private void validateFilters(Integer month, Integer year, int page, int size) {
 		if (month != null && (month < 1 || month > 12)) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Month must be between 1 and 12");

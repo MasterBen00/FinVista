@@ -11,9 +11,12 @@ This folder is the source of truth for what has been implemented so far.
 - `USER_FEATURE_GUIDE.md`: end-user explanation of every feature and how to use it
 - `FRONTEND_ROUTES.md`: Nuxt pages, guards, and main UI behavior
 - `CURRENCY_SYNC.md`: exchange-rate sync setup and behavior
+- `EMAIL_DELIVERY_SETUP.md`: real email provider setup (Resend/SendGrid/SMTP), failover and webhook
 - `ADMIN_SETUP.md`: how to grant admin role and verify admin access
 - `PHASE2_FEATURES.md`: Phase 2 module map (budgets, goals, recurring, households, import, notifications)
 - `PRODUCT_EXCELLENCE.md`: onboarding/AI depth/pro reporting/mobile growth-layer implementation
+- `OPERATIONS_RUNBOOK.md`: operations checks, incident playbooks, release checklist
+- `GO_TO_MARKET_CHECKLIST.md`: pricing/legal/support readiness before launch
 - `UPDATES_2026_03_07.md`: remember-me auth, notification subscription APIs, receipt links, budget recommendations, referral rewards
 - `DOCUMENTATION_WORKFLOW.md`: rule for documenting every new feature/change
 

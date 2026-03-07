@@ -1,4 +1,4 @@
-import type { Transaction, TransactionPageResponse, TransactionPayload, TransactionQuery } from '~/types/transaction'
+import type { ReceiptUploadResponse, Transaction, TransactionPageResponse, TransactionPayload, TransactionQuery } from '~/types/transaction'
 import { useApi } from '~/composables/useApi'
 
 export const useTransactionApi = () => {
@@ -26,5 +26,14 @@ export const useTransactionApi = () => {
       method: 'DELETE'
     })
 
-  return { listTransactions, createTransaction, updateTransaction, deleteTransaction }
+  const uploadReceipt = (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return apiFetch<ReceiptUploadResponse>('/api/transactions/receipts', {
+      method: 'POST',
+      body: formData
+    })
+  }
+
+  return { listTransactions, createTransaction, updateTransaction, deleteTransaction, uploadReceipt }
 }

@@ -3,6 +3,8 @@ definePageMeta({ middleware: ['auth'] })
 
 const authStore = useAuthStore()
 const toast = useToast()
+const { t } = useI18n()
+const { currencyItems } = useCurrencies()
 const { upgrade } = useBillingApi()
 const { getMyReferral } = useReferralApi()
 const goToOnboarding = () => navigateTo('/onboarding?rerun=1')
@@ -12,16 +14,6 @@ await authStore.fetchMe()
 const languageItems = [
   { label: 'English', value: 'en' },
   { label: 'Bangla', value: 'bn' }
-] as const
-
-const currencyItems = [
-  { label: 'Bangladeshi Taka (BDT)', value: 'BDT' },
-  { label: 'US Dollar (USD)', value: 'USD' },
-  { label: 'Euro (EUR)', value: 'EUR' },
-  { label: 'British Pound (GBP)', value: 'GBP' },
-  { label: 'Indian Rupee (INR)', value: 'INR' },
-  { label: 'UAE Dirham (AED)', value: 'AED' },
-  { label: 'Saudi Riyal (SAR)', value: 'SAR' }
 ] as const
 
 const form = reactive({
@@ -35,7 +27,7 @@ const upgrading = ref(false)
 const referral = ref<{ referralCode: string; referralLink: string; successfulReferrals: number; rewardCredits: number; eligiblePendingRewards: number } | null>(null)
 const initials = computed(() =>
   (form.fullName || authStore.user?.fullName || 'U')
-    .split(' ')
+    .split('text.text')
     .filter(Boolean)
     .slice(0, 2)
     .map(part => part[0]?.toUpperCase() || '')
@@ -50,9 +42,9 @@ const submit = async () => {
       defaultCurrency: form.defaultCurrency.trim().toUpperCase(),
       language: form.language
     })
-    toast.add({ title: 'Saved', description: 'Profile updated successfully.' })
+    toast.add({ title: t('text.saved_2'), description: t('Profile updated successfully.') })
   } catch (error: any) {
-    toast.add({ title: 'Update failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.update_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     saving.value = false
   }
@@ -63,9 +55,9 @@ const onUpgrade = async () => {
   try {
     const updated = await upgrade()
     authStore.setUser(updated)
-    toast.add({ title: 'Plan upgraded', description: 'You are now on Pro plan.' })
+    toast.add({ title: t('text.plan_upgraded'), description: t('You are now on Pro plan.') })
   } catch (error: any) {
-    toast.add({ title: 'Upgrade failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.upgrade_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     upgrading.value = false
   }
@@ -74,7 +66,7 @@ const onUpgrade = async () => {
 const copyReferral = async () => {
   if (!referral.value?.referralLink) return
   await navigator.clipboard.writeText(referral.value.referralLink)
-  toast.add({ title: 'Referral link copied' })
+  toast.add({ title: t('text.referral_link_copied') })
 }
 
 const loadReferral = async () => {

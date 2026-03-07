@@ -7,7 +7,9 @@ import { parseDate } from '@internationalized/date'
 definePageMeta({ middleware: ['auth'] })
 
 const toast = useToast()
-const { listTransactions, createTransaction, updateTransaction, deleteTransaction } = useTransactionApi()
+const { t } = useI18n()
+const { currencyItems } = useCurrencies()
+const { listTransactions, createTransaction, updateTransaction, deleteTransaction, uploadReceipt } = useTransactionApi()
 const { listCategories } = useCategoryApi()
 
 const loading = ref(false)
@@ -17,6 +19,7 @@ const loadError = ref('')
 const lastLoadedAt = ref<string | null>(null)
 const deleteModalOpen = ref(false)
 const pendingDeleteId = ref<string | null>(null)
+const receiptUploading = ref(false)
 const ALL_TYPES = 'ALL' as const
 const ALL_CATEGORIES = 'ALL' as const
 
@@ -174,7 +177,7 @@ const loadTransactions = async () => {
     lastLoadedAt.value = new Date().toISOString()
   } catch (error: any) {
     loadError.value = error?.message || 'Try again'
-    toast.add({ title: 'Failed to load transactions', description: loadError.value, color: 'error' })
+    toast.add({ title: t('text.failed_to_load_transactions'), description: loadError.value, color: 'error' })
   } finally {
     loading.value = false
   }
@@ -184,7 +187,7 @@ const loadCategories = async () => {
   try {
     categories.value = await listCategories()
   } catch (error: any) {
-    toast.add({ title: 'Failed to load categories', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.failed_to_load_categories'), description: error?.message || t('text.try_again'), color: 'error' })
   }
 }
 
@@ -228,17 +231,17 @@ const saveTransaction = async () => {
     }
   }
   if (fieldErrors.amount || fieldErrors.category || fieldErrors.transactionDate || fieldErrors.transfer) {
-    toast.add({ title: 'Invalid transaction', description: 'Please fix the highlighted fields.', color: 'error' })
+    toast.add({ title: t('text.invalid_transaction'), description: t('Please fix the highlighted fields.'), color: 'error' })
     return
   }
   submitting.value = true
   try {
     if (editingId.value) {
       await updateTransaction(editingId.value, toPayload())
-      toast.add({ title: 'Transaction updated' })
+      toast.add({ title: t('text.transaction_updated') })
     } else {
       await createTransaction(toPayload())
-      toast.add({ title: 'Transaction added' })
+      toast.add({ title: t('text.transaction_added') })
     }
     if (import.meta.client) {
       localStorage.setItem(
@@ -254,10 +257,31 @@ const saveTransaction = async () => {
     resetForm()
     await loadTransactions()
   } catch (error: any) {
-    toast.add({ title: 'Save failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.save_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     submitting.value = false
   }
+}
+
+const uploadReceiptFile = async (event: Event) => {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (!file) return
+  receiptUploading.value = true
+  try {
+    const uploaded = await uploadReceipt(file)
+    form.receiptUrl = uploaded.url
+    toast.add({ title: t('text.receipt_uploaded') })
+  } catch (error: any) {
+    toast.add({ title: t('text.receipt_upload_failed'), description: error?.message || t('text.try_again'), color: 'error' })
+  } finally {
+    receiptUploading.value = false
+    target.value = ''
+  }
+}
+
+const clearReceipt = () => {
+  form.receiptUrl = ''
 }
 
 const editTransaction = (tx: Transaction) => {
@@ -283,12 +307,12 @@ const confirmDeleteTransaction = async () => {
   if (!pendingDeleteId.value) return
   try {
     await deleteTransaction(pendingDeleteId.value)
-    toast.add({ title: 'Transaction deleted' })
+    toast.add({ title: t('text.transaction_deleted') })
     deleteModalOpen.value = false
     pendingDeleteId.value = null
     await loadTransactions()
   } catch (error: any) {
-    toast.add({ title: 'Delete failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.delete_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   }
 }
 
@@ -337,12 +361,12 @@ onMounted(() => {
     <UCard>
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h1 class="text-xl font-semibold">Transactions</h1>
+          <h1 class="text-xl font-semibold">{{ t('text.transactions') }}</h1>
           <AppFreshnessBadge :at="lastLoadedAt" label="Synced" />
         </div>
       </template>
       <div class="grid gap-3 md:grid-cols-3">
-        <UInput v-model="filters.search" placeholder="Search description/notes" />
+        <UInput v-model="filters.search" :placeholder="t('text.search_description_notes')" />
         <USelect v-model="filters.type" :items="[{ label: 'All types', value: ALL_TYPES }, ...typeItems]" />
         <USelect v-model="filters.category" :items="filterCategoryItems" />
         <UPopover>
@@ -367,14 +391,14 @@ onMounted(() => {
         </div>
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
-        <UButton color="neutral" variant="soft" @click="clearFilters">Reset</UButton>
-        <UButton @click="applyFilters">Apply filters</UButton>
+        <UButton color="neutral" variant="soft" @click="clearFilters">{{ t('text.reset') }}</UButton>
+        <UButton @click="applyFilters">{{ t('text.apply_filters') }}</UButton>
       </div>
     </UCard>
 
     <UCard>
       <template #header>
-        <h2 class="text-lg font-semibold">{{ editingId ? 'Edit transaction' : 'Add transaction' }}</h2>
+        <h2 class="text-lg font-semibold">{{ editingId ? t('text.edit_transaction') : t('text.add_transaction') }}</h2>
       </template>
       <div class="mb-3 flex flex-wrap gap-2">
         <UButton
@@ -392,13 +416,7 @@ onMounted(() => {
         <USelect v-model="form.type" :items="typeItems" />
         <UInput v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="Amount" required />
         <p v-if="fieldErrors.amount" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.amount }}</p>
-        <UInput
-          v-model="form.currency"
-          maxlength="3"
-          placeholder="Currency (BDT)"
-          required
-          @blur="form.currency = form.currency.trim().toUpperCase()"
-        />
+        <USelect v-model="form.currency" :items="currencyItems" />
         <USelect v-model="form.category" :items="formCategoryItems" placeholder="Select category" required />
         <p v-if="fieldErrors.category" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.category }}</p>
         <template v-if="form.type === 'TRANSFER'">
@@ -416,16 +434,39 @@ onMounted(() => {
         </UPopover>
         <p v-if="fieldErrors.transactionDate" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.transactionDate }}</p>
         <UInput v-model="form.description" placeholder="Description (optional)" />
-        <UInput v-model="form.receiptUrl" placeholder="Receipt URL (optional)" />
+        <div class="space-y-2">
+          <UInput type="file" accept=".pdf,image/*" :disabled="receiptUploading" @change="uploadReceiptFile" />
+          <div class="flex items-center gap-2 text-xs">
+            <UBadge v-if="receiptUploading" color="info" variant="soft">Uploading...</UBadge>
+            <a
+              v-if="form.receiptUrl"
+              :href="form.receiptUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-primary-600 hover:underline"
+            >
+              View uploaded receipt
+            </a>
+            <UButton
+              v-if="form.receiptUrl"
+              size="xs"
+              color="neutral"
+              variant="soft"
+              @click="clearReceipt"
+            >
+              Remove
+            </UButton>
+          </div>
+        </div>
         <UTextarea v-model="form.notes" class="md:col-span-2" placeholder="Notes (optional)" :rows="3" />
         <div class="md:col-span-2 flex flex-wrap gap-2">
-          <UButton type="submit" :loading="submitting">{{ editingId ? 'Update' : 'Add' }}</UButton>
-          <UButton v-if="editingId" type="button" color="neutral" variant="soft" @click="resetForm">Cancel edit</UButton>
+          <UButton type="submit" :loading="submitting">{{ editingId ? t('text.update') : t('text.add') }}</UButton>
+          <UButton v-if="editingId" type="button" color="neutral" variant="soft" @click="resetForm">{{ t('text.cancel_edit') }}</UButton>
         </div>
       </form>
       <div class="sticky bottom-0 mt-3 border-t border-default bg-default/90 py-2 backdrop-blur md:hidden">
         <UButton block :loading="submitting" @click="saveTransaction">
-          {{ editingId ? 'Update transaction' : 'Save transaction' }}
+          {{ editingId ? t('text.update_transaction') : t('text.save_transaction') }}
         </UButton>
       </div>
     </UCard>
@@ -433,14 +474,14 @@ onMounted(() => {
     <UCard>
       <template #header>
         <div class="flex items-center justify-between gap-3">
-          <h2 class="text-lg font-semibold">History</h2>
+          <h2 class="text-lg font-semibold">{{ t('text.history') }}</h2>
           <UBadge color="neutral" variant="soft">{{ totalElements }} total</UBadge>
         </div>
       </template>
 
       <AppErrorState
         v-if="loadError && !loading"
-        title="Could not load transactions"
+        :title="t('text.could_not_load_transactions')"
         :description="loadError"
         @retry="loadTransactions"
       />
@@ -451,7 +492,7 @@ onMounted(() => {
       </div>
 
       <div v-else-if="!transactions.length" class="py-8 text-sm text-muted">
-        No transactions found. Add your first transaction above.
+        {{ t('No transactions found. Add your first transaction above.') }}
       </div>
 
       <div v-else class="space-y-3">
@@ -502,14 +543,14 @@ onMounted(() => {
       </div>
     </UCard>
 
-    <UModal v-model:open="deleteModalOpen" title="Delete transaction">
+    <UModal v-model:open="deleteModalOpen" :title="t('text.delete_transaction')">
       <template #body>
-        <p class="text-sm text-muted">This action cannot be undone. Delete this transaction?</p>
+        <p class="text-sm text-muted">{{ t('This action cannot be undone. Delete this transaction?') }}</p>
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton color="neutral" variant="soft" @click="deleteModalOpen = false">Cancel</UButton>
-          <UButton color="error" @click="confirmDeleteTransaction">Delete</UButton>
+          <UButton color="neutral" variant="soft" @click="deleteModalOpen = false">{{ t('text.cancel') }}</UButton>
+          <UButton color="error" @click="confirmDeleteTransaction">{{ t('text.delete') }}</UButton>
         </div>
       </template>
     </UModal>

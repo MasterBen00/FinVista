@@ -46,7 +46,7 @@ Why it matters:
 
 Current limits:
 
-- Attachments or receipt uploads are not implemented yet.
+- Receipt file uploads are supported (`jpg/png/webp/pdf`) with secure authenticated access links.
 
 ### 3. Categories
 

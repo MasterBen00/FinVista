@@ -18,7 +18,7 @@ const emit = defineEmits<{
   <div class="rounded-xl border border-error/30 bg-error/5 p-4">
     <p class="font-medium text-error">{{ props.title }}</p>
     <p class="mt-1 text-sm text-muted">{{ props.description }}</p>
-    <UButton class="mt-3" size="sm" color="error" variant="soft" @click="emit('retry')">
+    <UButton class="mt-3" size="sm" color="error" variant="soft" @click="emit('text.retry')">
       {{ props.retryLabel }}
     </UButton>
   </div>

@@ -21,7 +21,7 @@ const runImport = async () => {
 const getTemplate = async () => {
   const blob = await downloadTemplate(type.value)
   const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
+  const link = document.createElement('text.a')
   link.href = url
   link.download = `${type.value.toLowerCase()}-template.csv`
   link.click()

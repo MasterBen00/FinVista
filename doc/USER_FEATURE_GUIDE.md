@@ -57,6 +57,7 @@ How users use it:
 - Edit or delete wrong entries.
 - Filter by month/date/category/type/search text.
 - Pick source account and destination account for transfers.
+- Upload receipt files (`jpg/png/webp/pdf`) and open them later from transaction history.
 
 ## 4) Categories
 

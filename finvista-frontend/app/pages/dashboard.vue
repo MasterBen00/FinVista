@@ -20,6 +20,8 @@ definePageMeta({ middleware: ['auth'] })
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, PointElement, LineElement)
 
 const authStore = useAuthStore()
+const { t } = useI18n()
+const { currencyItems } = useCurrencies()
 const toast = useToast()
 const { upgrade } = useBillingApi()
 const { getSummary } = useDashboardApi()
@@ -199,7 +201,7 @@ const loadDashboard = async () => {
     lastLoadedAt.value = new Date().toISOString()
   } catch (error: any) {
     loadError.value = error?.message || 'Try again'
-    toast.add({ title: 'Failed to load dashboard', description: loadError.value, color: 'error' })
+    toast.add({ title: t('text.failed_to_load_dashboard'), description: loadError.value, color: 'error' })
   } finally {
     loading.value = false
   }
@@ -207,7 +209,7 @@ const loadDashboard = async () => {
 
 const loadInsights = async () => {
   if (!isPro.value) {
-    toast.add({ title: 'Pro required', description: 'Upgrade to Pro to use AI insights.', color: 'warning' })
+    toast.add({ title: t('text.pro_required'), description: t('Upgrade to Pro to use AI insights.'), color: 'warning' })
     return
   }
   insightsRequested.value = true
@@ -229,8 +231,8 @@ const loadInsights = async () => {
     forecast.value = null
     anomalies.value = []
     toast.add({
-      title: 'Failed to load AI insights',
-      description: error?.message || 'Configure provider and try again',
+      title: t('text.failed_to_load_ai_insights'),
+      description: error?.message || t('text.configure_provider_and_try_again'),
       color: 'warning'
     })
   } finally {
@@ -243,9 +245,9 @@ const onUpgrade = async () => {
   try {
     const updated = await upgrade()
     authStore.setUser(updated)
-    toast.add({ title: 'Plan upgraded', description: 'AI insights are now unlocked.' })
+    toast.add({ title: t('text.plan_upgraded'), description: t('AI insights are now unlocked.') })
   } catch (error: any) {
-    toast.add({ title: 'Upgrade failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.upgrade_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     upgrading.value = false
   }
@@ -261,28 +263,28 @@ const loadInsightStatus = async () => {
 
 const submitQuickAdd = async () => {
   if (!form.category.trim() || !form.amount || Number(form.amount) <= 0 || !form.transactionDate) {
-    toast.add({ title: 'Invalid transaction', description: 'Category, amount, and date are required.', color: 'error' })
+    toast.add({ title: t('text.invalid_transaction'), description: t('Category, amount, and date are required.'), color: 'error' })
     return
   }
   if (form.type === 'TRANSFER') {
     if (!form.fromAccount.trim() || !form.toAccount.trim()) {
-      toast.add({ title: 'Transfer account required', description: 'Fill both from and to account.', color: 'error' })
+      toast.add({ title: t('text.transfer_account_required'), description: t('Fill both from and to account.'), color: 'error' })
       return
     }
     if (form.fromAccount.trim().toLowerCase() === form.toAccount.trim().toLowerCase()) {
-      toast.add({ title: 'Invalid transfer accounts', description: 'From and to account must be different.', color: 'error' })
+      toast.add({ title: t('text.invalid_transfer_accounts'), description: t('From and to account must be different.'), color: 'error' })
       return
     }
   }
   submitting.value = true
   try {
     await createTransaction(toPayload())
-    toast.add({ title: 'Transaction added' })
+    toast.add({ title: t('text.transaction_added') })
     quickAddOpen.value = false
     resetForm()
     await loadDashboard()
   } catch (error: any) {
-    toast.add({ title: 'Save failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.save_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     submitting.value = false
   }
@@ -310,12 +312,12 @@ const dismissTips = () => {
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h1 class="text-xl font-semibold">Dashboard</h1>
-            <p class="text-sm text-muted">Welcome back, {{ authStore.user?.fullName }}</p>
+            <h1 class="text-xl font-semibold">{{ t('text.dashboard') }}</h1>
+            <p class="text-sm text-muted">{{ t('text.welcome_back') }} {{ authStore.user?.fullName }}</p>
           </div>
           <div class="flex items-center gap-2">
             <AppFreshnessBadge :at="lastLoadedAt" label="Updated" />
-            <UButton color="neutral" variant="soft" @click="loadDashboard">Refresh</UButton>
+            <UButton color="neutral" variant="soft" @click="loadDashboard">{{ t('text.refresh') }}</UButton>
           </div>
         </div>
       </template>
@@ -325,17 +327,17 @@ const dismissTips = () => {
         class="mb-4"
         color="info"
         variant="soft"
-        title="Quick tips"
-        description="Use + to add transactions fast, click Load Insights only when needed, and use Reports for monthly review."
+        :title="t('text.quick_tips')"
+        :description="t('Use + to add transactions fast, click Load Insights only when needed, and use Reports for monthly review.')"
       >
         <template #actions>
-          <UButton size="xs" color="neutral" variant="soft" @click="dismissTips">Got it</UButton>
+          <UButton size="xs" color="neutral" variant="soft" @click="dismissTips">{{ t('text.got_it') }}</UButton>
         </template>
       </UAlert>
 
       <AppErrorState
         v-if="loadError && !loading"
-        title="Could not load dashboard"
+        :title="t('text.could_not_load_dashboard')"
         :description="loadError"
         @retry="loadDashboard"
       />
@@ -349,21 +351,21 @@ const dismissTips = () => {
 
       <div v-else class="grid gap-3 md:grid-cols-4">
         <UCard>
-          <p class="text-xs text-muted">Current Balance</p>
+          <p class="text-xs text-muted">{{ t('text.current_balance') }}</p>
           <p class="mt-1 text-lg font-semibold">{{ formatMoney(summary?.currentBalance || 0) }}</p>
         </UCard>
         <UCard>
-          <p class="text-xs text-muted">This Month Income</p>
+          <p class="text-xs text-muted">{{ t('text.this_month_income') }}</p>
           <p class="mt-1 text-lg font-semibold text-emerald-600">{{ formatMoney(monthlyIncome) }}</p>
         </UCard>
         <UCard>
-          <p class="text-xs text-muted">This Month Expense</p>
+          <p class="text-xs text-muted">{{ t('text.this_month_expense') }}</p>
           <p class="mt-1 text-lg font-semibold text-rose-600">{{ formatMoney(monthlyExpense) }}</p>
         </UCard>
         <UCard>
-          <p class="text-xs text-muted">Savings Rate</p>
+          <p class="text-xs text-muted">{{ t('text.savings_rate') }}</p>
           <p class="mt-1 text-lg font-semibold">{{ Number(summary?.savingsRate || 0).toFixed(2) }}%</p>
-          <p class="text-xs text-muted">Saved: {{ formatMoney(monthlySavings) }}</p>
+          <p class="text-xs text-muted">{{ t('text.saved') }} {{ formatMoney(monthlySavings) }}</p>
         </UCard>
       </div>
     </UCard>
@@ -417,9 +419,9 @@ const dismissTips = () => {
       <template #header>
         <div class="flex items-center justify-between">
           <div class="space-y-1">
-            <h2 class="text-lg font-semibold">AI Insights</h2>
+          <h2 class="text-lg font-semibold">{{ t('text.ai_insights') }}</h2>
             <p v-if="insightStatus" class="text-xs text-muted">
-              Provider: {{ insightStatus.activeProvider }} · Plan: {{ insightStatus.plan }} ·
+              Provider: {{ insightStatus.activeProvider }} | Plan: {{ insightStatus.plan }} |
               <span :class="insightStatus.healthy ? 'text-emerald-500' : 'text-rose-500'">
                 {{ insightStatus.healthy ? 'Healthy' : 'Issue detected' }}
               </span>
@@ -429,7 +431,7 @@ const dismissTips = () => {
             </p>
           </div>
           <UButton size="sm" color="neutral" variant="soft" :loading="insightsLoading" @click="loadInsights">
-            {{ insightsRequested ? 'Refresh Insights' : 'Load Insights' }}
+            {{ insightsRequested ? t('text.refresh_insights') : t('text.load_insights') }}
           </UButton>
         </div>
       </template>
@@ -438,12 +440,12 @@ const dismissTips = () => {
         v-if="!isPro"
         color="warning"
         variant="soft"
-        title="AI insights are a Pro feature"
-        description="Upgrade your plan to unlock AI coaching insights."
+        :title="t('text.ai_insights_are_a_pro_feature')"
+        :description="t('Upgrade your plan to unlock AI coaching insights.')"
         class="mb-3"
       >
         <template #actions>
-          <UButton size="xs" color="warning" variant="solid" :loading="upgrading" @click="onUpgrade">Upgrade</UButton>
+          <UButton size="xs" color="warning" variant="solid" :loading="upgrading" @click="onUpgrade">{{ t('text.upgrade') }}</UButton>
         </template>
       </UAlert>
 
@@ -462,7 +464,7 @@ const dismissTips = () => {
       </div>
 
       <div v-else-if="!insightsRequested" class="text-sm text-muted">
-        AI insights are off by default to reduce cost. Click "Load Insights" when you need them.
+        {{ t('AI insights are off by default to reduce cost. Click "Load Insights" when you need them.') }}
       </div>
 
       <div v-else-if="!insights.length" class="text-sm text-muted">
@@ -532,8 +534,8 @@ const dismissTips = () => {
     <UCard>
       <template #header>
         <div class="flex items-center justify-between">
-          <h2 class="text-lg font-semibold">Recent Transactions</h2>
-          <UButton size="sm" variant="soft" to="/transactions">View all</UButton>
+          <h2 class="text-lg font-semibold">{{ t('text.recent_transactions') }}</h2>
+          <UButton size="sm" variant="soft" to="/transactions">{{ t('text.view_all') }}</UButton>
         </div>
       </template>
 
@@ -543,7 +545,7 @@ const dismissTips = () => {
       </div>
 
       <div v-else-if="!summary?.recentTransactions?.length" class="py-8 text-sm text-muted">
-        No recent transactions yet.
+        {{ t('No recent transactions yet.') }}
       </div>
 
       <div v-else class="space-y-3">
@@ -580,12 +582,12 @@ const dismissTips = () => {
       +
     </button>
 
-    <UModal v-model:open="quickAddOpen" title="Quick Add Transaction">
+    <UModal v-model:open="quickAddOpen" :title="t('text.quick_add_transaction')">
       <template #body>
         <form class="grid gap-3 md:grid-cols-2" @submit.prevent="submitQuickAdd">
           <USelect v-model="form.type" :items="[{ label: 'Expense', value: 'EXPENSE' }, { label: 'Income', value: 'INCOME' }, { label: 'Transfer', value: 'TRANSFER' }]" />
           <UInput v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="Amount" required />
-          <UInput v-model="form.currency" maxlength="3" placeholder="Currency" required />
+          <USelect v-model="form.currency" :items="currencyItems" />
           <USelect v-model="form.category" :items="formCategoryItems" placeholder="Category" required />
           <template v-if="form.type === 'TRANSFER'">
             <UInput v-model="form.fromAccount" placeholder="From account" />
@@ -595,8 +597,8 @@ const dismissTips = () => {
           <UInput v-model="form.description" placeholder="Description (optional)" />
           <UTextarea v-model="form.notes" class="md:col-span-2" placeholder="Notes (optional)" :rows="3" />
           <div class="md:col-span-2 flex justify-end gap-2">
-            <UButton type="button" color="neutral" variant="soft" @click="quickAddOpen = false">Cancel</UButton>
-            <UButton type="submit" :loading="submitting">Save</UButton>
+            <UButton type="button" color="neutral" variant="soft" @click="quickAddOpen = false">{{ t('text.cancel') }}</UButton>
+            <UButton type="submit" :loading="submitting">{{ t('text.save') }}</UButton>
           </div>
         </form>
       </template>

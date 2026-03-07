@@ -175,6 +175,16 @@ Auth rate limit (IP + path bucket):
 - `DELETE /api/transactions/{id}`
   - returns `204`
 
+- `POST /api/transactions/receipts`
+  - multipart form-data:
+    - `file`: `jpg|png|webp|pdf`
+  - stores receipt file and returns:
+    - `{ fileName, url, contentType, size }`
+  - use returned `url` as `receiptUrl` in transaction create/update payload
+
+- `GET /api/transactions/receipts/{fileName}`
+  - returns stored receipt file bytes (authenticated)
+
 ### Categories
 
 - `GET /api/categories?type=EXPENSE`
@@ -484,12 +494,7 @@ Auth rate limit (IP + path bucket):
 
 - `POST /api/notifications/email/send`
   - body: `NotificationEmailStubRequest`
-  - sends manual email via configured provider
-  - returns `204`
-
-- `POST /api/notifications/email-stub`
-  - body: `NotificationEmailStubRequest`
-  - compatibility alias of `/api/notifications/email/send`
+  - sends manual email via configured provider with delivery tracking
   - returns `204`
 
 ### Email Webhook
@@ -583,7 +588,7 @@ Auth rate limit (IP + path bucket):
   - `app.mail.webhook-secret`
   - `app.mail.from`
   - `app.mail.retries`
-  - `app.mail.retry.backoff-ms`
+  - `app.mail.retry-backoff-ms`
   - `app.mail.reset-link-base`
   - `app.mail.resend.base-url`
   - `app.mail.resend.api-key`
@@ -612,6 +617,11 @@ Auth rate limit (IP + path bucket):
   - `app.currency.base-currency`
   - `app.currency.sync-cron`
   - `app.currency.timeout-seconds`
+
+- Storage:
+  - `app.storage.receipts-dir`
+  - `app.storage.max-receipt-file-size-bytes`
+  - `app.storage.allowed-receipt-content-types`
 
 ## Recent Additions (2026-03-07)
 

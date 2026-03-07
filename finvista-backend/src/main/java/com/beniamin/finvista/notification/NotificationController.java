@@ -72,12 +72,6 @@ public class NotificationController {
 		return ResponseEntity.noContent().build();
 	}
 
-	@PostMapping("/email-stub")
-	public ResponseEntity<Void> emailStub(Authentication authentication, @Valid @RequestBody NotificationEmailStubRequest request) {
-		notificationService.sendEmail(userId(authentication), request.toEmail(), request.subject(), request.body());
-		return ResponseEntity.noContent().build();
-	}
-
 	@GetMapping("/push-subscriptions")
 	public ResponseEntity<List<PushSubscriptionResponse>> pushSubscriptions(Authentication authentication) {
 		return ResponseEntity.ok(notificationService.pushSubscriptions(authentication));

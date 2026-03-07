@@ -12,6 +12,7 @@ const {
   listPushSubscriptions,
   unsubscribePush
 } = useNotificationApi()
+const { t } = useI18n()
 const toast = useToast()
 const items = ref<any[]>([])
 const loading = ref(false)
@@ -61,7 +62,7 @@ const sendManualEmail = async () => {
   form.toEmail = ''
   form.subject = ''
   form.body = ''
-  toast.add({ title: 'Email queued', description: 'Delivery tracking updated in backend.' })
+  toast.add({ title: t('text.email_queued'), description: t('Delivery tracking updated in backend.') })
   await load()
 }
 
@@ -70,7 +71,7 @@ const savePreferences = async () => {
   try {
     const saved = await updatePreferences({ ...preferences })
     Object.assign(preferences, saved)
-    toast.add({ title: 'Preferences saved' })
+    toast.add({ title: t('text.preferences_saved') })
   } finally {
     savingPrefs.value = false
   }
@@ -84,25 +85,25 @@ onMounted(() => {
 
 const enableBrowserNotifications = async () => {
   if (!('Notification' in window)) {
-    toast.add({ title: 'Not supported', description: 'Browser notifications are not supported in this browser.', color: 'warning' })
+    toast.add({ title: t('text.not_supported'), description: t('Browser notifications are not supported in this browser.'), color: 'warning' })
     return
   }
   const permission = await Notification.requestPermission()
   browserPermission.value = permission
   if (permission === 'granted') {
-    toast.add({ title: 'Notifications enabled' })
+    toast.add({ title: t('text.notifications_enabled') })
     await loadPushSubscriptions()
   }
 }
 
 const flushOfflineActions = async () => {
   const sent = await flush()
-  toast.add({ title: 'Offline queue synced', description: `${sent} queued action(s) sent.` })
+  toast.add({ title: t('text.offline_queue_synced'), description: t('notifications.queuedActionsSent', { count: sent }) })
 }
 
 const disconnectPushSubscription = async (endpoint: string) => {
   await unsubscribePush(endpoint)
-  toast.add({ title: 'Browser notification device disconnected' })
+  toast.add({ title: t('text.browser_notification_device_disconnected') })
   await loadPushSubscriptions()
 }
 </script>

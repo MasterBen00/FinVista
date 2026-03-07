@@ -5,6 +5,7 @@ definePageMeta({ middleware: ['auth'] })
 
 const now = new Date()
 const toast = useToast()
+const { t } = useI18n()
 const { listBudgets, getBudgetStatus, getBudgetRecommendations, checkAlerts, createBudget, deleteBudget } = useBudgetApi()
 
 const budgets = ref<Budget[]>([])
@@ -38,7 +39,7 @@ const load = async () => {
     lastLoadedAt.value = new Date().toISOString()
   } catch (error: any) {
     loadError.value = error?.message || 'Try again'
-    toast.add({ title: 'Failed to load budgets', description: loadError.value, color: 'error' })
+    toast.add({ title: t('text.failed_to_load_budgets'), description: loadError.value, color: 'error' })
   } finally {
     loading.value = false
   }
@@ -61,7 +62,7 @@ const submit = async () => {
 
 const runAlerts = async () => {
   await checkAlerts(month.value, year.value)
-  toast.add({ title: 'Alerts checked and notifications created if needed' })
+  toast.add({ title: t('text.alerts_checked_and_notifications_created_if_needed') })
 }
 
 const applyRecommendation = (item: BudgetRecommendation) => {
@@ -78,7 +79,7 @@ await load()
     <UCard>
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h1 class="text-xl font-semibold">Budgets + Alerts</h1>
+          <h1 class="text-xl font-semibold">{{ t('text.budgets_alerts') }}</h1>
           <AppFreshnessBadge :at="lastLoadedAt" label="Synced" />
         </div>
       </template>
@@ -94,23 +95,23 @@ await load()
         </div>
       </div>
       <div class="mt-3">
-        <UButton size="sm" color="warning" variant="soft" @click="runAlerts">Check alerts now</UButton>
+        <UButton size="sm" color="warning" variant="soft" @click="runAlerts">{{ t('text.check_alerts_now') }}</UButton>
       </div>
       <div class="sticky bottom-0 mt-3 border-t border-default bg-default/90 py-2 backdrop-blur md:hidden">
-        <UButton block @click="submit">Save budget</UButton>
+        <UButton block @click="submit">{{ t('text.save_budget') }}</UButton>
       </div>
     </UCard>
 
     <UCard>
-      <template #header><h2 class="text-lg font-semibold">Smart Recommendations</h2></template>
+      <template #header><h2 class="text-lg font-semibold">{{ t('text.smart_recommendations') }}</h2></template>
       <AppErrorState
         v-if="loadError && !loading"
-        title="Could not load budget data"
+        :title="t('text.could_not_load_budget_data')"
         :description="loadError"
         @retry="load"
       />
-      <div v-else-if="loading" class="text-sm text-muted">Loading recommendations...</div>
-      <div v-else-if="!recommendations.length" class="text-sm text-muted">Not enough expense history yet. Add more transactions to get recommendations.</div>
+      <div v-else-if="loading" class="text-sm text-muted">{{ t('Loading recommendations...') }}</div>
+      <div v-else-if="!recommendations.length" class="text-sm text-muted">{{ t('Not enough expense history yet. Add more transactions to get recommendations.') }}</div>
       <div v-else class="space-y-2">
         <div v-for="item in recommendations" :key="item.category" class="rounded-xl border border-default p-3">
           <div class="flex items-center justify-between gap-3">
@@ -119,16 +120,16 @@ await load()
               <p class="text-sm text-muted">{{ item.currency }} {{ Number(item.suggestedAmount).toFixed(2) }}</p>
               <p class="text-xs text-muted">{{ item.rationale }}</p>
             </div>
-            <UButton size="xs" color="neutral" variant="soft" @click="applyRecommendation(item)">Use</UButton>
+            <UButton size="xs" color="neutral" variant="soft" @click="applyRecommendation(item)">{{ t('text.use') }}</UButton>
           </div>
         </div>
       </div>
     </UCard>
 
     <UCard>
-      <template #header><h2 class="text-lg font-semibold">Status</h2></template>
-      <div v-if="loading" class="text-sm text-muted">Loading...</div>
-      <div v-else-if="!statuses.length" class="text-sm text-muted">No budgets for selected month.</div>
+      <template #header><h2 class="text-lg font-semibold">{{ t('text.status') }}</h2></template>
+      <div v-if="loading" class="text-sm text-muted">{{ t('Loading...') }}</div>
+      <div v-else-if="!statuses.length" class="text-sm text-muted">{{ t('No budgets for selected month.') }}</div>
       <div v-else class="space-y-2">
         <div v-for="s in statuses" :key="s.budgetId" class="rounded-xl border border-default p-3">
           <p class="font-medium">{{ s.category }} - {{ Number(s.spentPercent).toFixed(1) }}%</p>

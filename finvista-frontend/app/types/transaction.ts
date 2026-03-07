@@ -48,3 +48,10 @@ export interface TransactionPayload {
   toAccount?: string
   transactionDate: string
 }
+
+export interface ReceiptUploadResponse {
+  fileName: string
+  url: string
+  contentType: string
+  size: number
+}

@@ -11,6 +11,9 @@ public record PlanPolicyResponse(
 	boolean advancedReportsEnabled,
 	boolean familySharingEnabled,
 	int aiDailyLimit,
+	int monthlyReportExports,
+	int maxHouseholdMembers,
+	int maxActiveReportSchedules,
 	boolean hasOverride
 ) {
 }

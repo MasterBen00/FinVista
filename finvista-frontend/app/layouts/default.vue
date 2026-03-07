@@ -153,6 +153,7 @@ const commandItems = computed(() => {
     ...moreNav.value,
     { label: 'Pricing', to: '/pricing' },
     { label: 'Support', to: '/support' },
+    { label: 'FAQ', to: '/faq' },
     { label: 'Privacy', to: '/privacy' },
     { label: 'Terms', to: '/terms' },
     ...(authStore.user?.role === 'ADMIN' ? [{ label: 'Admin', to: '/admin' }] : [])
@@ -278,6 +279,7 @@ const goCommand = async (to: string) => {
         <div class="flex flex-wrap items-center gap-3">
           <NuxtLink to="/privacy" class="hover:underline">Privacy</NuxtLink>
           <NuxtLink to="/terms" class="hover:underline">Terms</NuxtLink>
+          <NuxtLink to="/faq" class="hover:underline">FAQ</NuxtLink>
           <NuxtLink to="/support" class="hover:underline">Support</NuxtLink>
         </div>
       </div>

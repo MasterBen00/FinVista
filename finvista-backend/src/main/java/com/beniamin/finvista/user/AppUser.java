@@ -69,6 +69,24 @@ public class AppUser {
 	@Column(name = "referral_reward_granted", nullable = false)
 	private boolean referralRewardGranted;
 
+	@Column(name = "suspended", nullable = false)
+	private boolean suspended;
+
+	@Column(name = "suspended_reason", length = 255)
+	private String suspendedReason;
+
+	@Column(name = "suspended_at")
+	private Instant suspendedAt;
+
+	@Column(name = "timezone", nullable = false, length = 60)
+	private String timezone = "Asia/Dhaka";
+
+	@Column(name = "weekly_summary_email_enabled", nullable = false)
+	private boolean weeklySummaryEmailEnabled = true;
+
+	@Column(name = "nudge_opt_in", nullable = false)
+	private boolean nudgeOptIn = true;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 

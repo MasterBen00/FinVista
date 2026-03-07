@@ -8,6 +8,9 @@ export interface AdminPlanPolicy {
   advancedReportsEnabled: boolean
   familySharingEnabled: boolean
   aiDailyLimit: number
+  monthlyReportExports: number
+  maxHouseholdMembers: number
+  maxActiveReportSchedules: number
   hasOverride: boolean
 }
 
@@ -35,5 +38,8 @@ export const usePlanAdminApi = () => {
       body: payload
     })
 
-  return { getPolicy, updatePolicy }
+  const getCurrentPolicy = () =>
+    apiFetch<AdminPlanPolicy>('/api/plan/policy')
+
+  return { getPolicy, updatePolicy, getCurrentPolicy }
 }

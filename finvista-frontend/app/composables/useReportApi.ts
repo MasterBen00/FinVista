@@ -12,6 +12,7 @@ interface ReportQuery {
   toDate?: string
   month?: number
   year?: number
+  transactionLimit?: number
 }
 
 export const useReportApi = () => {

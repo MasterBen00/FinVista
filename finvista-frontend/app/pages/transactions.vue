@@ -8,6 +8,7 @@ definePageMeta({ middleware: ['auth'] })
 
 const toast = useToast()
 const { t } = useI18n()
+const { track } = useAnalytics()
 const { currencyItems } = useCurrencies()
 const { listTransactions, createTransaction, updateTransaction, deleteTransaction, uploadReceipt } = useTransactionApi()
 const { listCategories } = useCategoryApi()
@@ -54,10 +55,10 @@ const form = reactive({
 })
 
 const quickTemplates = [
-  { label: 'Lunch', type: 'EXPENSE' as TransactionType, category: 'Food', amount: '250', description: 'Lunch' },
-  { label: 'Ride', type: 'EXPENSE' as TransactionType, category: 'Transport', amount: '180', description: 'Ride fare' },
-  { label: 'Mobile Recharge', type: 'EXPENSE' as TransactionType, category: 'Mobile Recharge', amount: '300', description: 'Phone recharge' },
-  { label: 'Client Payment', type: 'INCOME' as TransactionType, category: 'Freelance', amount: '5000', description: 'Client payment' }
+  { label: 'template_lunch', type: 'EXPENSE' as TransactionType, category: 'Food', amount: '250', description: 'Lunch' },
+  { label: 'template_ride', type: 'EXPENSE' as TransactionType, category: 'Transport', amount: '180', description: 'Ride fare' },
+  { label: 'template_mobile_recharge', type: 'EXPENSE' as TransactionType, category: 'Mobile Recharge', amount: '300', description: 'Phone recharge' },
+  { label: 'template_client_payment', type: 'INCOME' as TransactionType, category: 'Freelance', amount: '5000', description: 'Client payment' }
 ] as const
 
 const filterDateFromValue = computed<DateValue | undefined>({
@@ -82,7 +83,7 @@ const transactionDateValue = computed<DateValue | undefined>({
 })
 
 const displayDate = (value?: DateValue) => {
-  if (!value) return 'Select date'
+  if (!value) return t('text.select_date')
   return value.toString()
 }
 
@@ -94,14 +95,14 @@ const fieldErrors = reactive({
 })
 
 const typeItems = [
-  { label: 'Expense', value: 'EXPENSE' },
-  { label: 'Income', value: 'INCOME' },
-  { label: 'Transfer', value: 'TRANSFER' }
+  { label: t('text.expense'), value: 'EXPENSE' },
+  { label: t('text.income'), value: 'INCOME' },
+  { label: t('text.transfer'), value: 'TRANSFER' }
 ] as const
 
 const filterCategoryItems = computed(() => {
   const set = new Set(categories.value.map((item) => item.name))
-  return [{ label: 'All categories', value: ALL_CATEGORIES }, ...Array.from(set).map((name) => ({ label: name, value: name }))]
+  return [{ label: t('text.all_categories'), value: ALL_CATEGORIES }, ...Array.from(set).map((name) => ({ label: name, value: name }))]
 })
 
 const formCategoryItems = computed(() =>
@@ -176,7 +177,7 @@ const loadTransactions = async () => {
     totalPages.value = page.totalPages
     lastLoadedAt.value = new Date().toISOString()
   } catch (error: any) {
-    loadError.value = error?.message || 'Try again'
+    loadError.value = error?.message || t('text.try_again')
     toast.add({ title: t('text.failed_to_load_transactions'), description: loadError.value, color: 'error' })
   } finally {
     loading.value = false
@@ -215,32 +216,34 @@ const saveTransaction = async () => {
   fieldErrors.transfer = ''
 
   if (!form.amount || Number(form.amount) <= 0) {
-    fieldErrors.amount = 'Enter an amount greater than 0.'
+    fieldErrors.amount = t('text.enter_amount_greater_than_0')
   }
   if (!form.category.trim()) {
-    fieldErrors.category = 'Category is required.'
+    fieldErrors.category = t('text.category_required')
   }
   if (!form.transactionDate) {
-    fieldErrors.transactionDate = 'Date is required.'
+    fieldErrors.transactionDate = t('text.date_required')
   }
   if (form.type === 'TRANSFER') {
     if (!form.fromAccount.trim() || !form.toAccount.trim()) {
-      fieldErrors.transfer = 'Both from and to account are required for transfer.'
+      fieldErrors.transfer = t('text.transfer_from_to_required')
     } else if (form.fromAccount.trim().toLowerCase() === form.toAccount.trim().toLowerCase()) {
-      fieldErrors.transfer = 'From and to account must be different.'
+      fieldErrors.transfer = t('text.from_to_must_be_different')
     }
   }
   if (fieldErrors.amount || fieldErrors.category || fieldErrors.transactionDate || fieldErrors.transfer) {
-    toast.add({ title: t('text.invalid_transaction'), description: t('Please fix the highlighted fields.'), color: 'error' })
+    toast.add({ title: t('text.invalid_transaction'), description: t('text.fix_highlighted_fields'), color: 'error' })
     return
   }
   submitting.value = true
   try {
     if (editingId.value) {
       await updateTransaction(editingId.value, toPayload())
+      await track('transaction_updated', { type: form.type, currency: form.currency.trim().toUpperCase() })
       toast.add({ title: t('text.transaction_updated') })
     } else {
       await createTransaction(toPayload())
+      await track('transaction_created', { type: form.type, currency: form.currency.trim().toUpperCase() })
       toast.add({ title: t('text.transaction_added') })
     }
     if (import.meta.client) {
@@ -307,6 +310,7 @@ const confirmDeleteTransaction = async () => {
   if (!pendingDeleteId.value) return
   try {
     await deleteTransaction(pendingDeleteId.value)
+    await track('transaction_deleted')
     toast.add({ title: t('text.transaction_deleted') })
     deleteModalOpen.value = false
     pendingDeleteId.value = null
@@ -362,16 +366,16 @@ onMounted(() => {
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h1 class="text-xl font-semibold">{{ t('text.transactions') }}</h1>
-          <AppFreshnessBadge :at="lastLoadedAt" label="Synced" />
+          <AppFreshnessBadge :at="lastLoadedAt" :label="t('text.synced')" />
         </div>
       </template>
       <div class="grid gap-3 md:grid-cols-3">
         <UInput v-model="filters.search" :placeholder="t('text.search_description_notes')" />
-        <USelect v-model="filters.type" :items="[{ label: 'All types', value: ALL_TYPES }, ...typeItems]" />
+        <USelect v-model="filters.type" :items="[{ label: t('text.all_types'), value: ALL_TYPES }, ...typeItems]" />
         <USelect v-model="filters.category" :items="filterCategoryItems" />
         <UPopover>
           <UButton color="neutral" variant="outline" class="justify-start font-normal">
-            {{ filters.dateFrom ? `From: ${displayDate(filterDateFromValue)}` : 'From date' }}
+            {{ filters.dateFrom ? `${t('text.from')}: ${displayDate(filterDateFromValue)}` : t('text.from_date') }}
           </UButton>
           <template #content>
             <UCalendar v-model="filterDateFromValue" class="p-2" />
@@ -379,15 +383,15 @@ onMounted(() => {
         </UPopover>
         <UPopover>
           <UButton color="neutral" variant="outline" class="justify-start font-normal">
-            {{ filters.dateTo ? `To: ${displayDate(filterDateToValue)}` : 'To date' }}
+            {{ filters.dateTo ? `${t('text.to')}: ${displayDate(filterDateToValue)}` : t('text.to_date') }}
           </UButton>
           <template #content>
             <UCalendar v-model="filterDateToValue" class="p-2" />
           </template>
         </UPopover>
         <div class="grid grid-cols-2 gap-3">
-          <UInput v-model="filters.month" type="number" min="1" max="12" placeholder="Month" />
-          <UInput v-model="filters.year" type="number" min="1970" max="2200" placeholder="Year" />
+          <UInput v-model="filters.month" type="number" min="1" max="12" :placeholder="t('text.month')" />
+          <UInput v-model="filters.year" type="number" min="1970" max="2200" :placeholder="t('text.year')" />
         </div>
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
@@ -409,35 +413,35 @@ onMounted(() => {
           variant="soft"
           @click="applyTemplate(item)"
         >
-          {{ item.label }}
+          {{ t(`text.${item.label}`) }}
         </UButton>
       </div>
       <form class="grid gap-3 md:grid-cols-2" @submit.prevent="saveTransaction">
         <USelect v-model="form.type" :items="typeItems" />
-        <UInput v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="Amount" required />
+        <UInput v-model="form.amount" type="number" min="0.01" step="0.01" :placeholder="t('text.amount')" required />
         <p v-if="fieldErrors.amount" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.amount }}</p>
         <USelect v-model="form.currency" :items="currencyItems" />
-        <USelect v-model="form.category" :items="formCategoryItems" placeholder="Select category" required />
+        <USelect v-model="form.category" :items="formCategoryItems" :placeholder="t('text.select_category')" required />
         <p v-if="fieldErrors.category" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.category }}</p>
         <template v-if="form.type === 'TRANSFER'">
-          <UInput v-model="form.fromAccount" placeholder="From account (e.g. Cash)" />
-          <UInput v-model="form.toAccount" placeholder="To account (e.g. Bank)" />
+          <UInput v-model="form.fromAccount" :placeholder="t('text.from_account_eg_cash')" />
+          <UInput v-model="form.toAccount" :placeholder="t('text.to_account_eg_bank')" />
           <p v-if="fieldErrors.transfer" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.transfer }}</p>
         </template>
         <UPopover>
           <UButton color="neutral" variant="outline" class="justify-start font-normal">
-            {{ form.transactionDate ? displayDate(transactionDateValue) : 'Transaction date' }}
+            {{ form.transactionDate ? displayDate(transactionDateValue) : t('text.transaction_date') }}
           </UButton>
           <template #content>
             <UCalendar v-model="transactionDateValue" class="p-2" />
           </template>
         </UPopover>
         <p v-if="fieldErrors.transactionDate" class="text-xs text-red-500 md:col-span-2">{{ fieldErrors.transactionDate }}</p>
-        <UInput v-model="form.description" placeholder="Description (optional)" />
+        <UInput v-model="form.description" :placeholder="t('text.description_optional')" />
         <div class="space-y-2">
           <UInput type="file" accept=".pdf,image/*" :disabled="receiptUploading" @change="uploadReceiptFile" />
           <div class="flex items-center gap-2 text-xs">
-            <UBadge v-if="receiptUploading" color="info" variant="soft">Uploading...</UBadge>
+            <UBadge v-if="receiptUploading" color="info" variant="soft">{{ t('text.uploading') }}</UBadge>
             <a
               v-if="form.receiptUrl"
               :href="form.receiptUrl"
@@ -445,7 +449,7 @@ onMounted(() => {
               rel="noopener noreferrer"
               class="text-primary-600 hover:underline"
             >
-              View uploaded receipt
+              {{ t('text.view_uploaded_receipt') }}
             </a>
             <UButton
               v-if="form.receiptUrl"
@@ -454,11 +458,11 @@ onMounted(() => {
               variant="soft"
               @click="clearReceipt"
             >
-              Remove
+              {{ t('text.remove') }}
             </UButton>
           </div>
         </div>
-        <UTextarea v-model="form.notes" class="md:col-span-2" placeholder="Notes (optional)" :rows="3" />
+        <UTextarea v-model="form.notes" class="md:col-span-2" :placeholder="t('text.notes_optional')" :rows="3" />
         <div class="md:col-span-2 flex flex-wrap gap-2">
           <UButton type="submit" :loading="submitting">{{ editingId ? t('text.update') : t('text.add') }}</UButton>
           <UButton v-if="editingId" type="button" color="neutral" variant="soft" @click="resetForm">{{ t('text.cancel_edit') }}</UButton>
@@ -475,7 +479,7 @@ onMounted(() => {
       <template #header>
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-lg font-semibold">{{ t('text.history') }}</h2>
-          <UBadge color="neutral" variant="soft">{{ totalElements }} total</UBadge>
+          <UBadge color="neutral" variant="soft">{{ totalElements }} {{ t('text.total') }}</UBadge>
         </div>
       </template>
 
@@ -492,7 +496,7 @@ onMounted(() => {
       </div>
 
       <div v-else-if="!transactions.length" class="py-8 text-sm text-muted">
-        {{ t('No transactions found. Add your first transaction above.') }}
+        {{ t('text.no_transactions_found_add_first') }}
       </div>
 
       <div v-else class="space-y-3">
@@ -519,7 +523,7 @@ onMounted(() => {
                 rel="noopener noreferrer"
                 class="text-sm text-primary-600 hover:underline"
               >
-                View receipt
+                {{ t('text.view_receipt') }}
               </a>
               <p v-if="tx.type === 'TRANSFER' && (tx.fromAccount || tx.toAccount)" class="text-sm text-muted">
                 {{ tx.fromAccount || '-' }} -> {{ tx.toAccount || '-' }}
@@ -527,25 +531,25 @@ onMounted(() => {
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs text-muted">{{ tx.transactionDate }}</span>
-              <UButton size="xs" color="neutral" variant="soft" @click="editTransaction(tx)">Edit</UButton>
-              <UButton size="xs" color="error" variant="soft" @click="removeTransaction(tx.id)">Delete</UButton>
+              <UButton size="xs" color="neutral" variant="soft" @click="editTransaction(tx)">{{ t('text.edit') }}</UButton>
+              <UButton size="xs" color="error" variant="soft" @click="removeTransaction(tx.id)">{{ t('text.delete') }}</UButton>
             </div>
           </div>
         </div>
       </div>
 
       <div class="mt-4 flex items-center justify-between">
-        <UButton size="sm" color="neutral" variant="soft" :disabled="filters.page <= 0" @click="previousPage">Previous</UButton>
+        <UButton size="sm" color="neutral" variant="soft" :disabled="filters.page <= 0" @click="previousPage">{{ t('text.previous') }}</UButton>
         <span class="text-sm text-muted">
-          Page {{ filters.page + 1 }} / {{ Math.max(totalPages, 1) }}
+          {{ t('text.page') }} {{ filters.page + 1 }} / {{ Math.max(totalPages, 1) }}
         </span>
-        <UButton size="sm" color="neutral" variant="soft" :disabled="filters.page + 1 >= totalPages" @click="nextPage">Next</UButton>
+        <UButton size="sm" color="neutral" variant="soft" :disabled="filters.page + 1 >= totalPages" @click="nextPage">{{ t('text.next') }}</UButton>
       </div>
     </UCard>
 
     <UModal v-model:open="deleteModalOpen" :title="t('text.delete_transaction')">
       <template #body>
-        <p class="text-sm text-muted">{{ t('This action cannot be undone. Delete this transaction?') }}</p>
+        <p class="text-sm text-muted">{{ t('text.delete_transaction_confirm') }}</p>
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">

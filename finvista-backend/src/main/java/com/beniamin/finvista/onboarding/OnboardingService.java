@@ -6,6 +6,7 @@ import com.beniamin.finvista.budget.BudgetPlanRepository;
 import com.beniamin.finvista.category.Category;
 import com.beniamin.finvista.category.CategoryRepository;
 import com.beniamin.finvista.common.ApiException;
+import com.beniamin.finvista.common.SummaryCacheInvalidationService;
 import com.beniamin.finvista.onboarding.dto.CompleteOnboardingRequest;
 import com.beniamin.finvista.onboarding.dto.OnboardingBudgetSetupItem;
 import com.beniamin.finvista.onboarding.dto.OnboardingCompleteResponse;
@@ -36,6 +37,7 @@ public class OnboardingService {
 	private final TransactionRepository transactionRepository;
 	private final BudgetPlanRepository budgetPlanRepository;
 	private final CategoryRepository categoryRepository;
+	private final SummaryCacheInvalidationService summaryCacheInvalidationService;
 
 	@Transactional(readOnly = true)
 	public OnboardingStatusResponse status(Authentication authentication) {
@@ -68,6 +70,7 @@ public class OnboardingService {
 		user.setOnboardingCompleted(true);
 		user.setOnboardingCompletedAt(Instant.now());
 		appUserRepository.save(user);
+		summaryCacheInvalidationService.evictForUser(user.getId());
 		return new OnboardingCompleteResponse(true, user.getOnboardingCompletedAt(), seeded, budgetsCreated);
 	}
 
@@ -82,6 +85,7 @@ public class OnboardingService {
 			user.setOnboardingCompletedAt(Instant.now());
 			appUserRepository.save(user);
 		}
+		summaryCacheInvalidationService.evictForUser(user.getId());
 		return new OnboardingCompleteResponse(true, user.getOnboardingCompletedAt(), true, 0);
 	}
 

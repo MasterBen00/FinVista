@@ -47,6 +47,9 @@
 - Set `app.security.jwt.cookie-secure=true` behind HTTPS.
 - Keep JWT secret strong and environment-managed.
 - Do not expose tokens in logs.
+- In production environment (`app.ops.environment=prod|production`), startup validation now blocks boot if:
+  - JWT secret is missing/default/too weak
+  - `app.security.jwt.cookie-secure=false`
 
 ## Header Hardening
 
@@ -55,6 +58,16 @@
   - X-Frame-Options deny
   - Referrer-Policy no-referrer
   - Permissions-Policy (`geolocation`, `microphone`, `camera`, `payment` disabled)
+- CSP and Permissions-Policy are configurable:
+  - `app.security.csp-policy`
+  - `app.security.permissions-policy`
+
+## Auth Refresh Observability
+
+- Refresh success and failure are audit-tracked:
+  - `AUTH_REFRESH_SUCCESS`
+  - `AUTH_REFRESH_FAILED`
+- Admin ops readiness endpoint (`GET /api/system/ops/readiness`) aggregates refresh success/failure counts over the last hour for quick incident checks.
 
 ## Privacy Rights
 

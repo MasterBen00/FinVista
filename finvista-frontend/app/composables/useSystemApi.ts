@@ -1,4 +1,4 @@
-import type { CurrencySyncStatus, RetentionStatus } from '~/types/system'
+import type { CurrencySyncStatus, OpsReadinessStatus, RetentionStatus } from '~/types/system'
 import { useApi } from '~/composables/useApi'
 
 export const useSystemApi = () => {
@@ -10,5 +10,8 @@ export const useSystemApi = () => {
   const getRetentionStatus = () =>
     apiFetch<RetentionStatus>('/api/system/ops/retention-status')
 
-  return { getCurrencySyncStatus, getRetentionStatus }
+  const getOpsReadiness = () =>
+    apiFetch<OpsReadinessStatus>('/api/system/ops/readiness')
+
+  return { getCurrencySyncStatus, getRetentionStatus, getOpsReadiness }
 }

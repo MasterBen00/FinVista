@@ -8,6 +8,7 @@ const toast = useToast()
 const { t } = useI18n()
 const route = useRoute()
 const { getStatus, complete, seedSampleData } = useOnboardingApi()
+const { track } = useAnalytics()
 
 const loading = ref(true)
 const submitting = ref(false)
@@ -67,7 +68,9 @@ const load = async () => {
 const useSampleDataOnly = async () => {
   submitting.value = true
   try {
+    await track('onboarding_sample_started', { rerun: isRerun.value })
     await seedSampleData()
+    await track('onboarding_sample_completed', { rerun: isRerun.value })
     await authStore.fetchMe()
     toast.add({ title: t('text.sample_data_ready'), description: t('You can now explore FinVista with demo records.') })
     await navigateTo('/dashboard')
@@ -88,6 +91,11 @@ const finish = async () => {
       language: form.language,
       seedSampleData: form.seedSampleData,
       budgets: validBudgets
+    })
+    await track('onboarding_completed', {
+      rerun: isRerun.value,
+      withSampleData: form.seedSampleData,
+      budgetCount: validBudgets.length
     })
     await authStore.fetchMe()
     toast.add({ title: t('text.setup_complete'), description: t('Your workspace is ready.') })

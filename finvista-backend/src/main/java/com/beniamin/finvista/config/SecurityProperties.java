@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record SecurityProperties(
 	String allowedOrigins,
 	String allowedOriginPatterns,
+	String cspPolicy,
+	String permissionsPolicy,
 	JwtProperties jwt,
 	RateLimitProperties rateLimit
 ) {
@@ -14,6 +16,7 @@ public record SecurityProperties(
 		int accessTokenMinutes,
 		int refreshTokenDays,
 		int rememberMeRefreshTokenDays,
+		int maxActiveSessions,
 		String secret,
 		boolean cookieSecure
 	) {

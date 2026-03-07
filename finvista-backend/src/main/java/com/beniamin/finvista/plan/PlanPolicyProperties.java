@@ -11,7 +11,10 @@ public record PlanPolicyProperties(
 		boolean aiInsightsEnabled,
 		boolean advancedReportsEnabled,
 		boolean familySharingEnabled,
-		int aiDailyLimit
+		int aiDailyLimit,
+		int monthlyReportExports,
+		int maxHouseholdMembers,
+		int maxActiveReportSchedules
 	) {
 	}
 }

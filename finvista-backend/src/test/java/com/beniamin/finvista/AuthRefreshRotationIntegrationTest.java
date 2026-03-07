@@ -13,7 +13,7 @@ class AuthRefreshRotationIntegrationTest {
 	private int port;
 
 	@Test
-	void refreshTokenIsRotatedAndOldTokenIsRejected() {
+	void refreshTokenIsRotatedAndOldTokenBecomesStale() {
 		WebTestClient client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
 		HttpCookie csrfCookie = fetchCsrfCookie(client);
 
@@ -52,7 +52,7 @@ class AuthRefreshRotationIntegrationTest {
 			.exchange()
 			.expectStatus().isUnauthorized()
 			.expectBody()
-			.jsonPath("$.code").isEqualTo("REFRESH_TOKEN_REUSED");
+			.jsonPath("$.code").isEqualTo("STALE_REFRESH_TOKEN");
 	}
 
 	private String cookieValue(WebTestClient.ResponseSpec responseSpec, String cookieName) {

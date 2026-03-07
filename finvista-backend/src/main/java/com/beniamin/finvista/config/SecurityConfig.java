@@ -37,8 +37,25 @@ public class SecurityConfig {
 		HttpSecurity http,
 		JwtAuthenticationFilter jwtAuthenticationFilter,
 		AuthRateLimitFilter authRateLimitFilter,
-		CookieCsrfTokenRepository csrfTokenRepository
+		CookieCsrfTokenRepository csrfTokenRepository,
+		SecurityProperties securityProperties
 	) throws Exception {
+		String configuredCsp = securityProperties.cspPolicy();
+		final String cspPolicy = (configuredCsp == null || configuredCsp.isBlank())
+			? "default-src 'self'; " +
+				"script-src 'self'; " +
+				"style-src 'self' 'unsafe-inline'; " +
+				"img-src 'self' data: https:; " +
+				"font-src 'self' data:; " +
+				"connect-src 'self' https:; " +
+				"frame-ancestors 'none'; " +
+				"base-uri 'self'; " +
+				"form-action 'self'"
+			: configuredCsp;
+		String configuredPermissionsPolicy = securityProperties.permissionsPolicy();
+		final String permissionsPolicy = (configuredPermissionsPolicy == null || configuredPermissionsPolicy.isBlank())
+			? "geolocation=(), microphone=(), camera=(), payment=()"
+			: configuredPermissionsPolicy;
 		http
 			.cors(Customizer.withDefaults())
 			.csrf(csrf -> csrf
@@ -47,20 +64,10 @@ public class SecurityConfig {
 				.ignoringRequestMatchers("/api/billing/webhook/**", "/api/email/webhook/**")
 			)
 			.headers(headers -> headers
-				.contentSecurityPolicy(csp -> csp.policyDirectives(
-					"default-src 'self'; " +
-						"script-src 'self'; " +
-						"style-src 'self' 'unsafe-inline'; " +
-						"img-src 'self' data: https:; " +
-						"font-src 'self' data:; " +
-						"connect-src 'self' https:; " +
-						"frame-ancestors 'none'; " +
-						"base-uri 'self'; " +
-						"form-action 'self'"
-				))
+				.contentSecurityPolicy(cspConfig -> cspConfig.policyDirectives(cspPolicy))
 				.frameOptions(frame -> frame.deny())
 				.referrerPolicy(policy -> policy.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
-				.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", "geolocation=(), microphone=(), camera=(), payment=()"))
+				.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", permissionsPolicy))
 			)
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(auth -> auth

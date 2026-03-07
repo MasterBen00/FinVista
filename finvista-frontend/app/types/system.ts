@@ -14,3 +14,13 @@ export interface RetentionStatus {
   passwordResetRetentionDays: number
   backupPolicy: string
 }
+
+export interface OpsReadinessStatus {
+  environment: string
+  release: string
+  alertsEnabled: boolean
+  adminEmailsConfigured: boolean
+  slackWebhookConfigured: boolean
+  authRefreshFailuresLastHour: number
+  authRefreshSuccessLastHour: number
+}

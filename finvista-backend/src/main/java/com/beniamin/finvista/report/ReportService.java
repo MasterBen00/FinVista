@@ -1,7 +1,11 @@
 package com.beniamin.finvista.report;
 
 import com.beniamin.finvista.auth.security.UserPrincipal;
+import com.beniamin.finvista.audit.AuditService;
+import com.beniamin.finvista.audit.AuditStatus;
+import com.beniamin.finvista.audit.AuditLogRepository;
 import com.beniamin.finvista.common.ApiException;
+import com.beniamin.finvista.common.ExpiringMemoryCacheService;
 import com.beniamin.finvista.currency.CurrencyConversionService;
 import com.beniamin.finvista.email.EmailService;
 import com.beniamin.finvista.email.dto.EmailSendRequest;
@@ -19,6 +23,7 @@ import com.beniamin.finvista.transaction.TransactionType;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
 import com.beniamin.finvista.user.PlanAccessService;
+import com.beniamin.finvista.plan.PlanPolicyService;
 import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.kernel.colors.ColorConstants;
@@ -37,6 +42,7 @@ import java.time.ZoneId;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,8 +62,12 @@ public class ReportService {
 	private final AppUserRepository appUserRepository;
 	private final CurrencyConversionService currencyConversionService;
 	private final PlanAccessService planAccessService;
+	private final PlanPolicyService planPolicyService;
 	private final ReportScheduleRepository reportScheduleRepository;
+	private final AuditLogRepository auditLogRepository;
+	private final AuditService auditService;
 	private final EmailService emailService;
+	private final ExpiringMemoryCacheService cacheService;
 
 	@Transactional(readOnly = true)
 	public ReportSummaryResponse summary(
@@ -65,15 +75,25 @@ public class ReportService {
 		LocalDate fromDate,
 		LocalDate toDate,
 		Integer month,
-		Integer year
+		Integer year,
+		Integer transactionLimit
 	) {
 		if (fromDate != null || toDate != null) {
 			planAccessService.requirePro(authentication, "advanced_reports_custom_range", "Custom range reports");
 		}
+		int effectiveLimit = clampTransactionLimit(transactionLimit);
 		DateRange dateRange = resolveDateRange(fromDate, toDate, month, year);
-		List<TransactionEntry> transactions = loadTransactions(authentication, dateRange);
+		UUID userId = requirePrincipal(authentication).id();
 		String defaultCurrency = loadDefaultCurrency(authentication);
-		return toSummary(dateRange, transactions, defaultCurrency);
+		String cacheKey = "report:%s:%s:%s:%d".formatted(userId, dateRange.fromDate(), dateRange.toDate(), effectiveLimit);
+		return cacheService.getOrCompute(
+			cacheKey,
+			Duration.ofSeconds(60),
+			() -> {
+				List<TransactionEntry> transactions = loadTransactions(userId, dateRange);
+				return toSummary(dateRange, transactions, defaultCurrency, effectiveLimit);
+			}
+		);
 	}
 
 	@Transactional(readOnly = true)
@@ -155,6 +175,15 @@ public class ReportService {
 	public ReportScheduleResponse createSchedule(Authentication authentication, CreateReportScheduleRequest request) {
 		planAccessService.requirePro(authentication, "advanced_reports_scheduled_email", "Scheduled report emails");
 		AppUser user = loadUser(authentication);
+		var policy = planPolicyService.effectivePolicy(user);
+		long activeSchedules = reportScheduleRepository.countByUser_IdAndActiveTrue(user.getId());
+		if (activeSchedules >= policy.maxActiveReportSchedules()) {
+			throw new ApiException(
+				HttpStatus.PAYMENT_REQUIRED,
+				"PLAN_LIMIT_REACHED",
+				"Active scheduled report limit reached for your current plan."
+			);
+		}
 		validateTemplateAccess(request.templateKey(), user);
 		ZoneId zoneId = parseZone(request.timezone());
 		ReportSchedule schedule = new ReportSchedule();
@@ -255,8 +284,11 @@ public class ReportService {
 		Integer year
 	) {
 		planAccessService.requirePro(authentication, "advanced_reports_export_csv", "CSV export");
+		AppUser user = loadUser(authentication);
+		enforceMonthlyExportQuota(user);
 		DateRange dateRange = resolveDateRange(fromDate, toDate, month, year);
-		List<TransactionEntry> transactions = loadTransactions(authentication, dateRange);
+		UUID userId = requirePrincipal(authentication).id();
+		List<TransactionEntry> transactions = loadTransactions(userId, dateRange);
 
 		StringBuilder csv = new StringBuilder();
 		csv.append("date,type,category,amount,currency,description,notes\n");
@@ -269,6 +301,7 @@ public class ReportService {
 			csv.append(escapeCsv(tx.getDescription())).append(',');
 			csv.append(escapeCsv(tx.getNotes())).append('\n');
 		}
+		logExport(user, "REPORT_EXPORT_CSV", dateRange);
 		return csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
 	}
 
@@ -281,8 +314,11 @@ public class ReportService {
 		Integer year
 	) {
 		planAccessService.requirePro(authentication, "advanced_reports_export_pdf", "PDF export");
+		AppUser user = loadUser(authentication);
+		enforceMonthlyExportQuota(user);
 		DateRange dateRange = resolveDateRange(fromDate, toDate, month, year);
-		List<TransactionEntry> transactions = loadTransactions(authentication, dateRange);
+		UUID userId = requirePrincipal(authentication).id();
+		List<TransactionEntry> transactions = loadTransactions(userId, dateRange);
 		String defaultCurrency = loadDefaultCurrency(authentication);
 		ReportSummaryResponse summary = toSummary(dateRange, transactions, defaultCurrency);
 
@@ -344,6 +380,7 @@ public class ReportService {
 		} catch (Exception ex) {
 			throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "PDF_EXPORT_FAILED", "Failed to generate PDF report");
 		}
+		logExport(user, "REPORT_EXPORT_PDF", dateRange);
 		return output.toByteArray();
 	}
 
@@ -380,6 +417,15 @@ public class ReportService {
 	}
 
 	private ReportSummaryResponse toSummary(DateRange dateRange, List<TransactionEntry> transactions, String defaultCurrency) {
+		return toSummary(dateRange, transactions, defaultCurrency, 200);
+	}
+
+	private ReportSummaryResponse toSummary(
+		DateRange dateRange,
+		List<TransactionEntry> transactions,
+		String defaultCurrency,
+		int transactionLimit
+	) {
 		BigDecimal income = BigDecimal.ZERO;
 		BigDecimal expense = BigDecimal.ZERO;
 		Map<TransactionType, BigDecimal> byType = new LinkedHashMap<>();
@@ -423,17 +469,26 @@ public class ReportService {
 			transactions.size(),
 			totalsByType,
 			totalsByCategory,
-			transactions.stream().map(transactionMapper::toResponse).toList()
+			transactions.stream().limit(transactionLimit).map(transactionMapper::toResponse).toList()
 		);
 	}
 
-	private List<TransactionEntry> loadTransactions(Authentication authentication, DateRange dateRange) {
-		UUID userId = requirePrincipal(authentication).id();
+	private List<TransactionEntry> loadTransactions(UUID userId, DateRange dateRange) {
 		return transactionRepository.findByUserIdAndTransactionDateBetweenOrderByTransactionDateDescCreatedAtDesc(
 			userId,
 			dateRange.fromDate(),
 			dateRange.toDate()
 		);
+	}
+
+	private int clampTransactionLimit(Integer transactionLimit) {
+		if (transactionLimit == null) {
+			return 100;
+		}
+		if (transactionLimit < 20) {
+			return 20;
+		}
+		return Math.min(transactionLimit, 300);
 	}
 
 	private DateRange resolveDateRange(LocalDate fromDate, LocalDate toDate, Integer month, Integer year) {
@@ -583,6 +638,43 @@ public class ReportService {
 				.limit(5)
 				.map(item -> "- " + item.category() + ": " + item.amount().setScale(2, RoundingMode.HALF_UP))
 				.reduce("", (a, b) -> a + b + "\n")
+		);
+	}
+
+	private void enforceMonthlyExportQuota(AppUser user) {
+		var policy = planPolicyService.effectivePolicy(user);
+		int monthlyLimit = policy.monthlyReportExports();
+		if (monthlyLimit <= 0) {
+			return;
+		}
+		LocalDate now = LocalDate.now(ZoneOffset.UTC);
+		Instant fromAt = now.withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+		Instant toAt = now.plusMonths(1).withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+		long used = auditLogRepository.countByActorUserIdAndActionInAndCreatedAtBetween(
+			user.getId(),
+			List.of("REPORT_EXPORT_CSV", "REPORT_EXPORT_PDF"),
+			fromAt,
+			toAt
+		);
+		if (used >= monthlyLimit) {
+			throw new ApiException(
+				HttpStatus.TOO_MANY_REQUESTS,
+				"REPORT_EXPORT_LIMIT_REACHED",
+				"Monthly report export limit reached for your current plan."
+			);
+		}
+	}
+
+	private void logExport(AppUser user, String action, DateRange range) {
+		auditService.log(
+			user.getId(),
+			user.getEmail(),
+			action,
+			"REPORT",
+			null,
+			AuditStatus.SUCCESS,
+			"Report exported",
+			Map.of("fromDate", range.fromDate().toString(), "toDate", range.toDate().toString())
 		);
 	}
 

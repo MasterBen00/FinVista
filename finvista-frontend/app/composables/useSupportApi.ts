@@ -4,8 +4,13 @@ import type { AdminSupportTicket, SupportTicket, SupportTicketPriority, SupportT
 export const useSupportApi = () => {
   const { apiFetch } = useApi()
 
-  const getMyTickets = () =>
-    apiFetch<SupportTicket[]>('/api/support/tickets')
+  const getMyTickets = (query: {
+    status?: SupportTicketStatus
+    search?: string
+    page?: number
+    size?: number
+  } = {}) =>
+    apiFetch<AdminPageResponse<SupportTicket>>('/api/support/tickets', { query })
 
   const createTicket = (payload: {
     subject: string
@@ -18,14 +23,54 @@ export const useSupportApi = () => {
       body: payload
     })
 
-  const getAdminTickets = (query: { status?: SupportTicketStatus; page?: number; size?: number } = {}) =>
+  const addUserMessage = (id: string, payload: { message: string }) =>
+    apiFetch<SupportTicket>(`/api/support/tickets/${id}/messages`, {
+      method: 'POST',
+      body: payload
+    })
+
+  const rateTicket = (id: string, payload: { rating: number; note?: string }) =>
+    apiFetch<SupportTicket>(`/api/support/tickets/${id}/satisfaction`, {
+      method: 'POST',
+      body: payload
+    })
+
+  const getAdminTickets = (query: {
+    status?: SupportTicketStatus
+    priority?: SupportTicketPriority
+    assignedEmail?: string
+    search?: string
+    page?: number
+    size?: number
+  } = {}) =>
     apiFetch<AdminPageResponse<AdminSupportTicket>>('/api/admin/support-tickets', { query })
 
-  const updateAdminTicket = (id: string, payload: { status: SupportTicketStatus; adminNote?: string }) =>
+  const updateAdminTicket = (id: string, payload: {
+    status: SupportTicketStatus
+    priority?: SupportTicketPriority
+    assignedAdminEmail?: string
+    tags?: string[]
+    publicReply?: string
+    internalNote?: string
+  }) =>
     apiFetch<AdminSupportTicket>(`/api/admin/support-tickets/${id}`, {
       method: 'PUT',
       body: payload
     })
 
-  return { getMyTickets, createTicket, getAdminTickets, updateAdminTicket }
+  const addAdminMessage = (id: string, payload: { message: string; internal?: boolean }) =>
+    apiFetch<AdminSupportTicket>(`/api/admin/support-tickets/${id}/messages`, {
+      method: 'POST',
+      body: payload
+    })
+
+  return {
+    getMyTickets,
+    createTicket,
+    addUserMessage,
+    rateTicket,
+    getAdminTickets,
+    updateAdminTicket,
+    addAdminMessage
+  }
 }

@@ -6,6 +6,8 @@ public record AdminOverviewResponse(
 	long freeUsers,
 	long households,
 	long transactionsThisMonth,
-	long failedEmailDeliveries
+	long failedEmailDeliveries,
+	long openSupportTickets,
+	long overdueSupportTickets
 ) {
 }

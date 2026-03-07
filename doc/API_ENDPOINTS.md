@@ -155,6 +155,54 @@ Auth rate limit (IP + path bucket):
     - `categoryBreakdown`
     - `monthlyTrend`
 
+### Engagement and Retention
+
+- `GET /api/engagement/weekly-summary?days=7`
+  - returns rolling summary window:
+    - `fromDate`, `toDate`
+    - `summaryCurrency`
+    - `income`, `expense`, `net`, `savingsRate`
+    - `transactionCount`
+    - `topExpenseCategory`
+    - localized coaching tip (`tipEn`, `tipBn`)
+
+- `GET /api/engagement/habit-status`
+  - returns streak status:
+    - `currentStreakDays`
+    - `longestStreakDays`
+    - `todayLogged`
+    - `badgeKey`
+    - localized motivation (`messageEn`, `messageBn`)
+
+- `GET /api/engagement/retention-status`
+  - returns consistency/risk snapshot:
+    - `lastTransactionDate`
+    - `daysSinceLastTransaction`
+    - `risk` (`low|medium|high`)
+    - localized message (`messageEn`, `messageBn`)
+
+- `GET /api/engagement/trust-signals`
+  - returns privacy/security confidence data:
+    - `jwtCookiesHttpOnly`
+    - `refreshSessionTracking`
+    - `accountSoftDeleteEnabled`
+    - `activeSessionCount`
+    - localized trust copy
+
+- `GET /api/engagement/bangladesh-nudge`
+  - returns context-aware local finance nudge
+  - localized title/text (`titleEn`, `titleBn`, `textEn`, `textBn`)
+
+- `GET /api/engagement/preferences`
+  - returns reminder preferences:
+    - `timezone`
+    - `weeklySummaryEmailEnabled`
+    - `nudgeOptIn`
+
+- `PUT /api/engagement/preferences`
+  - body: `{ timezone, weeklySummaryEmailEnabled, nudgeOptIn }`
+  - updates engagement reminder preferences
+
 ### Transactions
 
 - `GET /api/transactions`
@@ -227,6 +275,7 @@ Auth rate limit (IP + path bucket):
 - `GET /api/reports/summary`
   - query params:
     - `fromDate`, `toDate` OR `month`, `year`
+    - `transactionLimit` (optional, default `100`, min `20`, max `300`)
   - returns `ReportSummaryResponse`:
     - `fromDate`, `toDate`, `summaryCurrency`
     - `totalIncome`, `totalExpense`, `netAmount`, `savingsRate`
@@ -525,6 +574,22 @@ Auth rate limit (IP + path bucket):
 
 - `GET /api/support/tickets`
   - returns current user ticket list ordered by latest first
+  - includes:
+    - `publicReply`
+    - `assignedAdminEmail`
+    - `tags[]`
+    - `messages[]` (thread timeline)
+    - `firstResponseAt`
+    - `slaDueAt`
+    - `satisfactionRating`
+
+- `POST /api/support/tickets/{id}/messages`
+  - body: `{ message }`
+  - adds user reply in ticket thread
+
+- `POST /api/support/tickets/{id}/satisfaction`
+  - body: `{ rating: 1..5, note? }`
+  - submits user satisfaction score after resolution
 
 ### Email Webhook
 
@@ -542,14 +607,67 @@ Auth rate limit (IP + path bucket):
 - `GET /api/admin/users?search=&page=0&size=10`
   - requires authenticated user with `ADMIN` role
   - returns paged user list for admin management
+  - includes role and suspension state per user
+
+- `GET /api/admin/users/{id}`
+  - requires authenticated user with `ADMIN` role
+  - returns detailed user lifecycle profile:
+    - role, plan, suspension state/reason
+    - engagement preferences
+    - transaction/session activity counters
+
+- `GET /api/admin/users/{id}/overview?purpose=...`
+  - requires authenticated user with `ADMIN` role
+  - `purpose` is required (minimum 10 chars) for privacy/compliance traceability
+  - returns privacy-safe User 360 snapshot:
+    - masked email + core profile fields
+    - transaction/session/support counters
+    - recent user-targeted audit timeline
+  - automatically writes admin audit entry: `ADMIN_USER_360_VIEWED`
+
+- `POST /api/admin/users/{id}/suspend`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ reason }`
+  - suspends target user and revokes active sessions
+
+- `POST /api/admin/users/{id}/reactivate`
+  - requires authenticated user with `ADMIN` role
+  - removes suspension and allows login again
+
+- `POST /api/admin/users/{id}/revoke-sessions`
+  - requires authenticated user with `ADMIN` role
+  - revokes all active refresh sessions for target user
+
+- `PUT /api/admin/users/{id}/role`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ role: "USER" | "ADMIN" }`
+  - updates target user role
+
+- `PUT /api/admin/users/{id}/plan`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ plan: "FREE" | "PRO" }`
+  - updates target user base plan directly
 
 - `GET /api/admin/audit-logs?page=0&size=10`
   - requires authenticated user with `ADMIN` role
   - returns paged audit log feed
+  - optional filters:
+    - `status` (`SUCCESS|FAILED`)
+    - `action`
+    - `actorEmail`
+    - `search`
+    - `fromDate`, `toDate`
 
 - `GET /api/admin/audit-logs/export.csv`
   - requires authenticated user with `ADMIN` role
-  - exports latest audit logs as CSV download
+  - exports audit logs as CSV download
+  - supports same filters as `GET /api/admin/audit-logs`
+
+- `GET /api/admin/user-360-access-logs?actorEmail=&page=0&size=20`
+  - requires authenticated user with `ADMIN` role
+  - returns paged audit log feed for User 360 access events (`ADMIN_USER_360_VIEWED`)
+  - optional filter:
+    - `actorEmail`
 
 - `GET /api/admin/email-deliveries?page=0&size=10`
   - requires authenticated user with `ADMIN` role
@@ -562,11 +680,20 @@ Auth rate limit (IP + path bucket):
 - `GET /api/admin/support-tickets?status=OPEN&page=0&size=20`
   - requires authenticated user with `ADMIN` role
   - returns paged support inbox for operations team
+  - optional filters:
+    - `priority`
+    - `assignedEmail`
+    - `search`
 
 - `PUT /api/admin/support-tickets/{id}`
   - requires authenticated user with `ADMIN` role
-  - body: `{ status, adminNote? }`
-  - updates ticket lifecycle and response note
+  - body: `{ status, priority?, assignedAdminEmail?, tags?, publicReply?, internalNote? }`
+  - updates lifecycle, SLA context, assignment, public reply, and internal notes
+
+- `POST /api/admin/support-tickets/{id}/messages`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ message, internal? }`
+  - adds admin reply to support thread (`internal=true` is admin-only)
 
 - `GET /api/admin/plan-policy?email=user@example.com`
   - requires authenticated user with `ADMIN` role
@@ -581,6 +708,41 @@ Auth rate limit (IP + path bucket):
 
 - `GET /api/system/ops/retention-status`
   - returns retention windows and configured backup policy summary
+
+- `POST /api/system/ops/client-errors`
+  - records frontend runtime error event for ops audit/debug
+  - body: `{ message, stack?, url?, userAgent?, level? }`
+
+- `POST /api/system/ops/alerts/test`
+  - requires authenticated user with `ADMIN` role
+  - sends test alert through configured ops channels (email/slack)
+
+- `GET /api/system/ops/readiness`
+  - requires authenticated user with `ADMIN` role
+  - returns runtime readiness snapshot:
+    - `environment`, `release`
+    - `alertsEnabled`
+    - `adminEmailsConfigured`
+    - `slackWebhookConfigured`
+    - `authRefreshFailuresLastHour`
+    - `authRefreshSuccessLastHour`
+
+### Product Analytics
+
+- `POST /api/system/analytics/events`
+  - records product usage events from authenticated frontend sessions
+  - body:
+    - `eventName` (required, max 80)
+    - `pagePath` (optional)
+    - `sessionId` (optional)
+    - `properties` (optional object, safely truncated server-side)
+
+- `GET /api/admin/analytics/overview?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD`
+  - requires authenticated user with `ADMIN` role
+  - returns:
+    - funnel stage counts (distinct users per stage)
+    - conversion percentage from previous stage
+    - top events list in date range
 
 ### CSV Import + Templates
 
@@ -599,6 +761,8 @@ Auth rate limit (IP + path bucket):
 - Security/JWT:
   - `app.security.allowed-origins`
   - `app.security.allowed-origin-patterns`
+  - `app.security.csp-policy`
+  - `app.security.permissions-policy`
   - `app.security.jwt.access-token-minutes`
   - `app.security.jwt.refresh-token-days`
   - `app.security.jwt.secret`
@@ -656,6 +820,15 @@ Auth rate limit (IP + path bucket):
   - `app.ops.email-delivery-retention-days`
   - `app.ops.password-reset-retention-days`
   - `app.ops.backup-policy`
+  - `app.ops.environment`
+  - `app.ops.release`
+  - `app.ops.alerts.enabled`
+  - `app.ops.alerts.admin-emails`
+  - `app.ops.alerts.slack-webhook-url`
+
+- Engagement:
+  - `app.engagement.inactivity-cron`
+  - `app.engagement.weekly-summary-cron`
 
 - Monitoring:
   - `management.endpoints.web.exposure.include`

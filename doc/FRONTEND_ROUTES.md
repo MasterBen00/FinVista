@@ -96,7 +96,11 @@ Frontend base (local): `http://localhost:3000`
   - Requires authenticated user with `ADMIN` role
   - Overview KPIs, users, audit logs, email delivery logs, runtime config
   - Audit log CSV export action
-  - Support inbox section with status filter and ticket update actions
+  - Support inbox section with:
+    - status/priority/search/assignee filters
+    - assignment + tags editing
+    - public reply + internal note editing
+    - SLA visibility
   - Plan policy override section for per-user controls
 - `/profile` (protected)
   - Update profile fields and default currency dropdown
@@ -114,7 +118,7 @@ Frontend base (local): `http://localhost:3000`
   - Terms of service page
 - `/support` (protected)
   - In-app support ticket form (subject/category/priority/message)
-  - User ticket history with status and admin notes
+  - User ticket history with status, SLA, assignment, tags, and support reply
 - `/dev/system` (protected, hidden operational page)
   - AI status card
   - AI failover chain and plan quota details

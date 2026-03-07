@@ -4,6 +4,7 @@ definePageMeta({ middleware: ['guest'] })
 const authStore = useAuthStore()
 const toast = useToast()
 const route = useRoute()
+const { track } = useAnalytics()
 const form = reactive({
   fullName: '',
   email: '',
@@ -106,6 +107,7 @@ const submit = async () => {
       password: form.password,
       referralCode: form.referralCode.trim() || undefined
     })
+    await track('signup_completed', { usedReferral: Boolean(form.referralCode.trim()) })
     toast.add({ title: 'Account created', description: 'Welcome to FinVista.' })
     await navigateTo('/dashboard')
   } catch (error: any) {

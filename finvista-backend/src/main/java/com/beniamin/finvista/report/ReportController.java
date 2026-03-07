@@ -38,9 +38,10 @@ public class ReportController {
 		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
 		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
 		@RequestParam(required = false) Integer month,
-		@RequestParam(required = false) Integer year
+		@RequestParam(required = false) Integer year,
+		@RequestParam(required = false) Integer transactionLimit
 	) {
-		return ResponseEntity.ok(reportService.summary(authentication, fromDate, toDate, month, year));
+		return ResponseEntity.ok(reportService.summary(authentication, fromDate, toDate, month, year, transactionLimit));
 	}
 
 	@GetMapping(value = "/export/csv", produces = "text/csv")

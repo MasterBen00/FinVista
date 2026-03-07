@@ -13,6 +13,9 @@ public record UserProfileResponse(
 	String role,
 	boolean onboardingCompleted,
 	String referralCode,
+	String timezone,
+	boolean weeklySummaryEmailEnabled,
+	boolean nudgeOptIn,
 	Instant createdAt
 ) {
 }

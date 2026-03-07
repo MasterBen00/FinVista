@@ -234,6 +234,53 @@ Status: Implemented
   - `DELETE /api/notifications/push-subscriptions`
 - Frontend plugin now polls unread notifications and shows browser notifications when permission is granted.
 
+### 13. Support Module Final Polish
+
+Status: Implemented
+
+- Ticket thread/conversation model:
+  - multiple user/admin replies per ticket
+  - internal admin-only notes in thread
+- User satisfaction capture:
+  - per-ticket rating (`1..5`) + optional note after ticket is resolved/closed
+- SLA breach monitoring:
+  - scheduled monitor detects overdue open/in-progress tickets
+  - alerts admins via in-app notifications
+  - optional ops channel alerts (email + Slack webhook)
+
+### 14. Ops Monitoring + Error Tracking
+
+Status: Implemented
+
+- Ops alert channel service:
+  - optional admin email blast (`app.ops.alerts.admin-emails`)
+  - optional Slack webhook (`app.ops.alerts.slack-webhook-url`)
+- Frontend runtime error capture plugin:
+  - reports unhandled errors and promise rejections to backend endpoint
+  - backend records as audit events for admin investigation
+
+### 15. Performance Tuning (Current Pass)
+
+Status: Implemented (initial)
+
+- Dashboard summary endpoint now uses short TTL in-memory cache (per user + params).
+- Report summary endpoint now uses short TTL in-memory cache (per user + date range).
+- Reports summary supports `transactionLimit` to reduce payload size and frontend chunk pressure.
+- Reports page now lazy-loads more transactions on demand.
+
+### 16. Admin Audit Explorer Upgrade
+
+Status: Implemented
+
+- Audit logs API now supports filters:
+  - status
+  - action contains
+  - actor email
+  - search text
+  - from/to date range
+- Audit CSV export now supports same filters.
+- Admin UI now has filter controls for faster incident forensics.
+
 ## Product Excellence Layer
 
 Status: Implemented (phase in progress)
@@ -257,6 +304,49 @@ Status: Implemented (phase in progress)
   - forecast risk panel
   - anomaly list
 
+### 18. Weekly Value, Habit, Trust, Retention, Localized Nudges
+
+Status: Implemented
+
+- Engagement API module added with user-facing outcomes:
+  - weekly value summary (`/api/engagement/weekly-summary`)
+  - habit streak/badge status (`/api/engagement/habit-status`)
+  - retention risk snapshot (`/api/engagement/retention-status`)
+  - trust signals for privacy/security confidence (`/api/engagement/trust-signals`)
+  - Bangladesh-focused contextual nudge (`/api/engagement/bangladesh-nudge`)
+- User reminder preferences are now configurable:
+  - timezone
+  - weekly summary nudges
+  - inactivity nudges
+  - via `/api/engagement/preferences`
+- Scheduled engagement jobs added:
+  - inactivity nudge dispatch cron
+  - weekly summary-ready reminder cron
+
+### 19. Advanced Admin User Management
+
+Status: Implemented
+
+- Admin user listing now includes role and suspension state.
+- New admin user lifecycle controls:
+  - user detail view (`/api/admin/users/{id}`)
+  - suspend user with reason (auto session revocation)
+  - reactivate suspended user
+  - revoke all active sessions
+  - update role (`USER`/`ADMIN`)
+  - update plan (`FREE`/`PRO`)
+- Admin actions are audit-logged for operational traceability.
+- Admin UI upgraded with direct user management panel:
+  - open user detail
+  - role/plan update controls
+  - suspension reason input
+  - session revoke action
+- Dedicated User 360 admin page added:
+  - route: `/admin/users/:id`
+  - requires access purpose before loading data
+  - uses masked-email privacy view and aggregated counters
+  - every open action is audited (`ADMIN_USER_360_VIEWED`)
+
 ### 3. Pro feature depth
 
 - Report templates endpoint
@@ -271,6 +361,11 @@ Status: Implemented (phase in progress)
 - Background sync attempts on reconnect and timed interval
 - Notifications page now includes browser notification enable action
 - Manual offline queue flush action for debug/recovery
+- Offline reliability hardening:
+  - action deduplication
+  - retry with exponential backoff
+  - failed/dead-letter queue for repeated failures or conflicts (`409`)
+  - retry/clear controls for failed queue in Notifications UI
 
 ### 5. Growth loops
 
@@ -284,6 +379,10 @@ Status: Implemented (phase in progress)
   - referral summary now includes `rewardCredits` and `eligiblePendingRewards`
 - Registration supports referral code input (including auto-prefill from `?ref=...`)
 - Profile page includes referral sharing card
+- Product analytics instrumentation:
+  - event ingestion endpoint: `POST /api/system/analytics/events`
+  - admin analytics overview endpoint: `GET /api/admin/analytics/overview`
+  - funnel visibility in admin UI (signup -> onboarding -> transaction -> report -> upgrade intent)
 
 ### 6. Privacy, Compliance, and Support Finish
 
@@ -316,3 +415,59 @@ Status: Implemented
 - Audit log events added:
   - `SUPPORT_TICKET_CREATED`
   - `SUPPORT_TICKET_UPDATED`
+
+Support workflow maturity additions:
+
+- Ticket assignment (`assignedAdminEmail`)
+- Ticket tags (`tags[]`)
+- SLA due tracking (`slaDueAt`) by priority
+- First response timestamp (`firstResponseAt`)
+- Split notes:
+  - `publicReply` (visible to user)
+  - `internalNote` (admin-only)
+- Automatic email update to user when status or public reply changes
+
+### 17. E2E Test Baseline
+
+Status: Implemented
+
+- Playwright test harness added (`playwright.config.ts`)
+- Smoke tests for:
+  - authenticated navigation across core pages
+  - transaction flow basic action
+  - support ticket submission flow
+- Test helper supports:
+  - login with provided `E2E_EMAIL/E2E_PASSWORD`
+  - fallback auto-register flow for isolated environments
+
+### 20. Localization Completion (Current Pass)
+
+Status: Implemented (broad coverage)
+
+- Replaced remaining high-visibility hardcoded text in newly added admin and system surfaces with i18n keys.
+- Added translation keys for User 360 lifecycle actions and labels in both English and Bangla locale files.
+- Kept bilingual UX pattern for AI and engagement features with explicit `textEn/textBn` fields.
+
+### 21. Ops Readiness + Governance Signals
+
+Status: Implemented
+
+- New admin ops readiness API:
+  - `GET /api/system/ops/readiness`
+  - includes env/release and alert-channel configuration presence
+  - includes auth refresh success/failure counts in the last hour
+- New admin privacy-governance feed:
+  - `GET /api/admin/user-360-access-logs`
+  - paged list of `ADMIN_USER_360_VIEWED` audit events
+  - optional actor email filter for compliance review
+
+### 22. Production Security Startup Guard
+
+Status: Implemented
+
+- Startup validator prevents insecure production boot:
+  - blocks if JWT secret is default/weak/missing
+  - blocks if secure auth cookies are disabled in production
+- Security headers are policy-driven via config:
+  - `app.security.csp-policy`
+  - `app.security.permissions-policy`

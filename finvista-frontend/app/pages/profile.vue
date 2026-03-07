@@ -7,7 +7,8 @@ const { t } = useI18n()
 const { currencyItems } = useCurrencies()
 const { upgrade } = useBillingApi()
 const { getMyReferral } = useReferralApi()
-const { exportMyData, deleteMyAccount } = useAuthApi()
+const { exportMyData, deleteMyAccount, listSessions, revokeSession } = useAuthApi()
+const { getPreferences, updatePreferences } = useEngagementApi()
 const goToOnboarding = () => navigateTo('/onboarding?rerun=1')
 
 await authStore.fetchMe()
@@ -24,6 +25,7 @@ const form = reactive({
 })
 
 const saving = ref(false)
+const savingEngagement = ref(false)
 const upgrading = ref(false)
 const referral = ref<{ referralCode: string; referralLink: string; successfulReferrals: number; rewardCredits: number; eligiblePendingRewards: number } | null>(null)
 const initials = computed(() =>
@@ -37,6 +39,14 @@ const initials = computed(() =>
 const exportingData = ref(false)
 const deletingAccount = ref(false)
 const confirmDeleteOpen = ref(false)
+const sessions = ref<any[]>([])
+const sessionsLoading = ref(false)
+const revokingSessionId = ref<string | null>(null)
+const engagementPrefs = reactive({
+  timezone: authStore.user?.timezone || 'Asia/Dhaka',
+  weeklySummaryEmailEnabled: authStore.user?.weeklySummaryEmailEnabled ?? true,
+  nudgeOptIn: authStore.user?.nudgeOptIn ?? true
+})
 
 const submit = async () => {
   saving.value = true
@@ -115,7 +125,64 @@ const onDeleteAccount = async () => {
   }
 }
 
+const loadSessions = async () => {
+  sessionsLoading.value = true
+  try {
+    sessions.value = await listSessions()
+  } catch (error: any) {
+    toast.add({ title: 'Failed to load sessions', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    sessionsLoading.value = false
+  }
+}
+
+const loadEngagementPrefs = async () => {
+  try {
+    const payload = await getPreferences()
+    engagementPrefs.timezone = payload.timezone
+    engagementPrefs.weeklySummaryEmailEnabled = payload.weeklySummaryEmailEnabled
+    engagementPrefs.nudgeOptIn = payload.nudgeOptIn
+  } catch {
+    // no-op
+  }
+}
+
+const saveEngagementPrefs = async () => {
+  savingEngagement.value = true
+  try {
+    const payload = await updatePreferences({
+      timezone: engagementPrefs.timezone.trim(),
+      weeklySummaryEmailEnabled: engagementPrefs.weeklySummaryEmailEnabled,
+      nudgeOptIn: engagementPrefs.nudgeOptIn
+    })
+    engagementPrefs.timezone = payload.timezone
+    engagementPrefs.weeklySummaryEmailEnabled = payload.weeklySummaryEmailEnabled
+    engagementPrefs.nudgeOptIn = payload.nudgeOptIn
+    await authStore.fetchMe()
+    toast.add({ title: 'Reminder preferences saved' })
+  } catch (error: any) {
+    toast.add({ title: 'Preference update failed', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    savingEngagement.value = false
+  }
+}
+
+const onRevokeSession = async (id: string) => {
+  revokingSessionId.value = id
+  try {
+    await revokeSession(id)
+    toast.add({ title: 'Session revoked' })
+    await loadSessions()
+  } catch (error: any) {
+    toast.add({ title: 'Revoke failed', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    revokingSessionId.value = null
+  }
+}
+
 await loadReferral()
+await loadSessions()
+await loadEngagementPrefs()
 </script>
 
 <template>
@@ -181,6 +248,19 @@ await loadReferral()
           <div class="grid gap-2">
             <label for="profile-language" class="text-sm font-medium">Language</label>
             <USelect id="profile-language" v-model="form.language" :items="languageItems" />
+          </div>
+          <div class="grid gap-2">
+            <label for="profile-timezone" class="text-sm font-medium">Timezone</label>
+            <UInput id="profile-timezone" v-model="engagementPrefs.timezone" placeholder="Asia/Dhaka" />
+          </div>
+          <div class="grid gap-2">
+            <USwitch v-model="engagementPrefs.weeklySummaryEmailEnabled" label="Weekly summary reminders" />
+            <USwitch v-model="engagementPrefs.nudgeOptIn" label="Inactivity nudges" />
+            <div>
+              <UButton type="button" size="xs" color="neutral" variant="soft" :loading="savingEngagement" @click="saveEngagementPrefs">
+                Save reminder preferences
+              </UButton>
+            </div>
           </div>
         </div>
       </UCard>
@@ -254,6 +334,44 @@ await loadReferral()
             </UCard>
           </div>
           <UButton color="neutral" variant="soft" icon="i-lucide-copy" @click="copyReferral">Copy referral link</UButton>
+        </div>
+      </UCard>
+
+      <UCard class="md:col-span-2">
+        <template #header>
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold">Active sessions</h2>
+              <p class="text-sm text-muted">Manage devices that can access your account.</p>
+            </div>
+            <UButton size="xs" color="neutral" variant="soft" :loading="sessionsLoading" @click="loadSessions">Refresh</UButton>
+          </div>
+        </template>
+        <AppEmptyState v-if="!sessions.length" title="No active sessions" />
+        <div v-else class="space-y-2">
+          <div v-for="session in sessions" :key="session.id" class="rounded-lg border border-default p-3 text-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="font-medium">{{ session.current ? 'Current device' : 'Device session' }}</p>
+              <UBadge :color="session.revokedAt ? 'neutral' : 'success'" variant="soft">
+                {{ session.revokedAt ? 'Revoked' : 'Active' }}
+              </UBadge>
+            </div>
+            <p class="text-muted">{{ session.userAgent || 'Unknown user agent' }}</p>
+            <p class="text-xs text-muted">IP: {{ session.ipAddress || '-' }} | Created: {{ new Date(session.createdAt).toLocaleString() }}</p>
+            <p class="text-xs text-muted">Last used: {{ session.lastUsedAt ? new Date(session.lastUsedAt).toLocaleString() : '-' }}</p>
+            <div class="mt-2 flex justify-end">
+              <UButton
+                v-if="!session.current && !session.revokedAt"
+                size="xs"
+                color="error"
+                variant="soft"
+                :loading="revokingSessionId === session.id"
+                @click="onRevokeSession(session.id)"
+              >
+                Revoke session
+              </UButton>
+            </div>
+          </div>
         </div>
       </UCard>
 

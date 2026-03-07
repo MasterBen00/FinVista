@@ -13,9 +13,14 @@ finvista-frontend/.data/
 finvista-frontend/.nitro/
 finvista-frontend/.cache/
 finvista-frontend/dist/
+finvista-frontend/playwright-report/
+finvista-frontend/test-results/
 finvista-frontend/node_modules/
 finvista-frontend/logs/
 finvista-frontend/*.log
+
+# Backend local/runtime artifacts
+finvista-backend/*.log
 
 # OS files
 .DS_Store

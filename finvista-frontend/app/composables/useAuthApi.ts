@@ -1,4 +1,4 @@
-import type { AuthResponse, UserProfile } from '~/types/auth'
+import type { AuthResponse, AuthSessionItem, UserProfile } from '~/types/auth'
 import {useApi} from "./useApi";
 
 export const useAuthApi = () => {
@@ -23,6 +23,12 @@ export const useAuthApi = () => {
 
   const me = () =>
     apiFetch<UserProfile>('/api/auth/me')
+
+  const listSessions = () =>
+    apiFetch<AuthSessionItem[]>('/api/auth/sessions')
+
+  const revokeSession = (id: string) =>
+    apiFetch<void>(`/api/auth/sessions/${id}/revoke`, { method: 'POST' })
 
   const updateProfile = (payload: { fullName: string; defaultCurrency: string; language: 'en' | 'bn' }) =>
     apiFetch<UserProfile>('/api/profile', {
@@ -50,5 +56,17 @@ export const useAuthApi = () => {
       body: payload
     })
 
-  return { register, login, logout, me, updateProfile, exportMyData, deleteMyAccount, requestPasswordReset, confirmPasswordReset }
+  return {
+    register,
+    login,
+    logout,
+    me,
+    listSessions,
+    revokeSession,
+    updateProfile,
+    exportMyData,
+    deleteMyAccount,
+    requestPasswordReset,
+    confirmPasswordReset
+  }
 }

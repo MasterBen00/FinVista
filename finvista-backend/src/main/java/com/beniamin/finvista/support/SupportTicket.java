@@ -52,8 +52,32 @@ public class SupportTicket {
 	@Column(name = "admin_note", columnDefinition = "TEXT")
 	private String adminNote;
 
+	@Column(name = "internal_note", columnDefinition = "TEXT")
+	private String internalNote;
+
+	@Column(name = "assigned_admin_email", length = 255)
+	private String assignedAdminEmail;
+
+	@Column(name = "tags_csv", length = 400)
+	private String tagsCsv;
+
+	@Column(name = "first_response_at")
+	private Instant firstResponseAt;
+
+	@Column(name = "sla_due_at")
+	private Instant slaDueAt;
+
 	@Column(name = "resolved_at")
 	private Instant resolvedAt;
+
+	@Column(name = "satisfaction_rating")
+	private Short satisfactionRating;
+
+	@Column(name = "satisfaction_note", columnDefinition = "TEXT")
+	private String satisfactionNote;
+
+	@Column(name = "sla_breach_alerted_at")
+	private Instant slaBreachAlertedAt;
 
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;

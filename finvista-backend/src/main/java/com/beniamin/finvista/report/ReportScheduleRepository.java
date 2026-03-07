@@ -12,4 +12,6 @@ public interface ReportScheduleRepository extends JpaRepository<ReportSchedule, 
 	Optional<ReportSchedule> findByIdAndUser_Id(UUID id, UUID userId);
 
 	List<ReportSchedule> findByActiveIsTrueAndNextRunAtBefore(Instant dueAt);
+
+	long countByUser_IdAndActiveTrue(UUID userId);
 }

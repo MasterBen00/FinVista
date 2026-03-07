@@ -334,3 +334,78 @@ How users use it:
 - Submit ticket.
 - Track status changes (`OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`) in the same page.
 - Read admin reply notes when support team updates ticket.
+- See assigned support owner, tags, and SLA due time when available.
+- Receive email update when support status/reply changes.
+
+## 25) Weekly Progress and Habit Coach
+
+What this feature is:
+
+- A personal consistency layer that helps users build a daily money-tracking habit.
+
+How users use it:
+
+- Open Dashboard to see:
+  - weekly income/expense/net snapshot
+  - top expense category
+  - a short coaching tip in English/Bangla
+  - current streak and longest streak
+  - habit badge level
+- Use these cards as a weekly checkpoint to stay consistent.
+
+## 26) Trust and Retention Signals
+
+What this feature is:
+
+- A transparency layer that shows user account safety context and consistency health.
+
+How users use it:
+
+- On Dashboard, users can see:
+  - retention risk (how long since last transaction)
+  - recommended next action to resume tracking
+  - trust signals (httpOnly JWT cookie usage, session tracking, soft-delete protection)
+  - Bangladesh-localized money nudge for current period
+
+## 27) Reminder Preferences
+
+What this feature is:
+
+- User controls for engagement reminders, without forcing spammy notifications.
+
+How users use it:
+
+- On Profile page:
+  - set timezone
+  - enable/disable weekly summary reminders
+  - enable/disable inactivity nudges
+  - save reminder preferences from profile settings
+
+## 28) Advanced Admin User Management
+
+What this feature is:
+
+- Business-grade admin controls for safe user lifecycle operations.
+
+How users use it:
+
+- Admin opens `Admin` page and:
+  - selects any user from list
+  - views detailed profile/activity/session stats
+  - suspends user with reason (security/compliance cases)
+  - reactivates user when issue resolved
+  - revokes all active sessions
+  - updates role and base plan directly when needed
+
+## 29) User 360 (Privacy-Safe Admin View)
+
+What this feature is:
+
+- A dedicated admin page for a full user lifecycle snapshot with privacy controls.
+
+How users use it:
+
+- Admin clicks `Open 360` from admin user list.
+- Before data loads, admin must enter a clear access reason (purpose).
+- System only shows operationally necessary fields (masked email + aggregated stats).
+- Every User 360 open is recorded in audit logs (`ADMIN_USER_360_VIEWED`) with purpose text.

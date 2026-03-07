@@ -1,6 +1,7 @@
 package com.beniamin.finvista.auth;
 
 import com.beniamin.finvista.auth.dto.AuthResponse;
+import com.beniamin.finvista.auth.dto.AuthSessionItemResponse;
 import com.beniamin.finvista.auth.dto.LoginRequest;
 import com.beniamin.finvista.auth.dto.MyDataExportResponse;
 import com.beniamin.finvista.auth.dto.PasswordResetConfirmRequest;
@@ -21,6 +22,7 @@ import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.audit.AuditService;
 import com.beniamin.finvista.audit.AuditStatus;
 import com.beniamin.finvista.common.ApiException;
+import com.beniamin.finvista.common.SummaryCacheInvalidationService;
 import com.beniamin.finvista.email.EmailService;
 import com.beniamin.finvista.email.EmailTemplateService;
 import com.beniamin.finvista.email.MailProperties;
@@ -43,6 +45,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Comparator;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -72,10 +75,11 @@ public class AuthService {
 	private final MailProperties mailProperties;
 	private final AuditService auditService;
 	private final SecurityProperties securityProperties;
+	private final SummaryCacheInvalidationService summaryCacheInvalidationService;
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	@Transactional
-	public AuthSession register(RegisterRequest request) {
+	public AuthSession register(RegisterRequest request, SessionContext sessionContext) {
 		String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
 		if (appUserRepository.existsByEmailIgnoreCaseAndDeletedAtIsNull(normalizedEmail)) {
 			throw new ApiException(HttpStatus.CONFLICT, "EMAIL_TAKEN", "Email is already registered");
@@ -90,60 +94,117 @@ public class AuthService {
 			appUserRepository.findByReferralCode(normalizeReferralCode(request.referralCode())).ifPresent(user::setReferredByUser);
 		}
 		user = appUserRepository.save(user);
-		return issueSession(user);
+		return issueSession(user, false, sessionContext);
 	}
 
 	@Transactional
-	public AuthSession login(LoginRequest request) {
+	public AuthSession login(LoginRequest request, SessionContext sessionContext) {
 		AppUser user = appUserRepository.findByEmailIgnoreCaseAndDeletedAtIsNull(request.email().trim())
 			.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password"));
+		if (user.isSuspended()) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "Your account is suspended. Contact support.");
+		}
 		if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password");
 		}
-		return issueSession(user, Boolean.TRUE.equals(request.rememberMe()));
+		return issueSession(user, Boolean.TRUE.equals(request.rememberMe()), sessionContext);
 	}
 
 	@Transactional
-	public AuthSession refresh(String refreshToken) {
+	public AuthSession refresh(String refreshToken, SessionContext sessionContext) {
+		UUID refreshUserId = null;
+		String refreshUserEmail = null;
 		if (refreshToken == null || refreshToken.isBlank()) {
+			logRefreshFailure(null, null, "INVALID_TOKEN", "Refresh token missing");
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Refresh token is missing");
 		}
 		try {
 			Claims claims = jwtService.parse(refreshToken);
 			if (!jwtService.isRefreshToken(claims)) {
+				logRefreshFailure(null, null, "INVALID_TOKEN", "Refresh token type mismatch");
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 			}
 			UUID tokenId = jwtService.tokenId(claims);
 			UUID userId = jwtService.userId(claims);
+			refreshUserId = userId;
+			refreshUserEmail = jwtService.email(claims);
 			if (tokenId == null) {
+				logRefreshFailure(userId, refreshUserEmail, "INVALID_TOKEN", "Refresh token id missing");
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 			}
 			RefreshTokenSession session = refreshTokenSessionRepository.findById(tokenId)
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token"));
 			if (userId == null || !session.getUser().getId().equals(userId)) {
+				logRefreshFailure(userId, refreshUserEmail, "INVALID_TOKEN", "Refresh token user mismatch");
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 			}
 			String tokenHash = hashToken(refreshToken);
 			if (!session.getTokenHash().equals(tokenHash)) {
+				logRefreshFailure(userId, refreshUserEmail, "INVALID_TOKEN", "Refresh token hash mismatch");
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 			}
 			if (session.getRevokedAt() != null) {
 				handleRefreshTokenReplay(session);
 			}
 			if (session.getExpiresAt().isBefore(Instant.now())) {
+				logRefreshFailure(userId, refreshUserEmail, "INVALID_TOKEN", "Refresh token expired");
 				throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Refresh token expired");
 			}
 			AppUser user = appUserRepository.findById(session.getUser().getId())
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token"));
-			return issueSession(user, session, session.isRememberMe());
+			if (user.isSuspended()) {
+				revokeAllUserSessions(user.getId());
+				logRefreshFailure(user.getId(), user.getEmail(), "ACCOUNT_SUSPENDED", "Suspended account refresh blocked");
+				throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "Your account is suspended. Contact support.");
+			}
+			AuthSession issued = issueSession(user, session, session.isRememberMe(), sessionContext);
+			auditService.log(
+				user.getId(),
+				user.getEmail(),
+				"AUTH_REFRESH_SUCCESS",
+				"SESSION",
+				session.getId().toString(),
+				AuditStatus.SUCCESS,
+				"Refresh token rotated successfully",
+				Map.of("rememberMe", session.isRememberMe())
+			);
+			return issued;
 		} catch (JwtException ex) {
+			logRefreshFailure(refreshUserId, refreshUserEmail, "INVALID_TOKEN", "Refresh token parsing failed");
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token");
 		}
 	}
 
 	private void handleRefreshTokenReplay(RefreshTokenSession session) {
+		UUID replacementId = session.getReplacedByTokenId();
+		if (replacementId != null) {
+			RefreshTokenSession replacement = refreshTokenSessionRepository.findById(replacementId).orElse(null);
+			if (replacement != null && replacement.getRevokedAt() == null && replacement.getExpiresAt().isAfter(Instant.now())) {
+				logRefreshFailure(
+					session.getUser().getId(),
+					session.getUser().getEmail(),
+					"STALE_REFRESH_TOKEN",
+					"Stale refresh token used after rotation"
+				);
+				throw new ApiException(HttpStatus.UNAUTHORIZED, "STALE_REFRESH_TOKEN", "Session was refreshed in another request. Please retry.");
+			}
+		}
 		revokeAllUserSessions(session.getUser().getId());
+		logRefreshFailure(session.getUser().getId(), session.getUser().getEmail(), "REFRESH_TOKEN_REUSED", "Refresh token replay detected");
 		throw new ApiException(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_REUSED", "Refresh token reuse detected. Please login again.");
+	}
+
+	private void logRefreshFailure(UUID userId, String email, String code, String message) {
+		auditService.log(
+			userId,
+			email,
+			"AUTH_REFRESH_FAILED",
+			"SESSION",
+			userId == null ? null : userId.toString(),
+			AuditStatus.FAILED,
+			message,
+			Map.of("code", code)
+		);
 	}
 
 	private void revokeAllUserSessions(UUID userId) {
@@ -326,13 +387,59 @@ public class AuthService {
 		}
 	}
 
+	@Transactional(readOnly = true)
+	public List<AuthSessionItemResponse> listSessions(Authentication authentication, String currentRefreshToken) {
+		AppUser user = resolveAuthenticatedUser(authentication);
+		UUID currentSessionId = null;
+		if (currentRefreshToken != null && !currentRefreshToken.isBlank()) {
+			try {
+				Claims claims = jwtService.parse(currentRefreshToken);
+				if (jwtService.isRefreshToken(claims)) {
+					currentSessionId = jwtService.tokenId(claims);
+				}
+			} catch (Exception ignored) {
+				// ignore invalid token in cookie
+			}
+		}
+		final UUID currentId = currentSessionId;
+		return refreshTokenSessionRepository.findByUser_IdOrderByCreatedAtDesc(user.getId()).stream()
+			.map(item -> new AuthSessionItemResponse(
+				item.getId(),
+				item.getCreatedAt(),
+				item.getLastUsedAt(),
+				item.getExpiresAt(),
+				item.getRevokedAt(),
+				item.isRememberMe(),
+				item.getIpAddress(),
+				item.getUserAgent(),
+				currentId != null && currentId.equals(item.getId())
+			))
+			.toList();
+	}
+
+	@Transactional
+	public void revokeSession(Authentication authentication, UUID sessionId) {
+		AppUser user = resolveAuthenticatedUser(authentication);
+		RefreshTokenSession session = refreshTokenSessionRepository.findById(sessionId)
+			.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "Session not found"));
+		if (!session.getUser().getId().equals(user.getId())) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Cannot revoke another user's session");
+		}
+		if (session.getRevokedAt() == null) {
+			session.setRevokedAt(Instant.now());
+			refreshTokenSessionRepository.save(session);
+		}
+	}
+
 	@Transactional
 	public UserProfileResponse updateProfile(Authentication authentication, UpdateProfileRequest request) {
 		AppUser user = resolveAuthenticatedUser(authentication);
 		user.setFullName(request.fullName().trim());
 		user.setDefaultCurrency(request.defaultCurrency().toUpperCase(Locale.ROOT));
 		user.setLanguage(request.language().toLowerCase(Locale.ROOT));
-		return userMapper.toProfileResponse(appUserRepository.save(user));
+		AppUser saved = appUserRepository.save(user);
+		summaryCacheInvalidationService.evictForUser(saved.getId());
+		return userMapper.toProfileResponse(saved);
 	}
 
 	public String requestPasswordReset(PasswordResetRequest request) {
@@ -388,6 +495,7 @@ public class AuthService {
 		token.setUsedAt(Instant.now());
 		passwordResetTokenRepository.save(token);
 		invalidateActiveResetTokens(user.getId());
+		revokeAllUserSessions(user.getId());
 		auditService.log(
 			user.getId(),
 			user.getEmail(),
@@ -410,19 +518,25 @@ public class AuthService {
 		if (user.getDeletedAt() != null) {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated");
 		}
+		if (user.isSuspended()) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "Your account is suspended. Contact support.");
+		}
 		return user;
 	}
 
-	private AuthSession issueSession(AppUser user) {
-		return issueSession(user, false);
+	private AuthSession issueSession(AppUser user, boolean rememberMe, SessionContext sessionContext) {
+		return issueSession(user, null, rememberMe, sessionContext);
 	}
 
-	private AuthSession issueSession(AppUser user, boolean rememberMe) {
-		return issueSession(user, null, rememberMe);
-	}
-
-	private AuthSession issueSession(AppUser user, RefreshTokenSession previousSession, boolean rememberMe) {
+	private AuthSession issueSession(
+		AppUser user,
+		RefreshTokenSession previousSession,
+		boolean rememberMe,
+		SessionContext sessionContext
+	) {
 		TokenPayload access = jwtService.generateAccessToken(user.getId(), user.getEmail());
+		cleanupExpiredSessions(user.getId());
+		enforceMaxActiveSessions(user.getId());
 		UUID refreshTokenId = UUID.randomUUID();
 		int refreshDays = rememberMe
 			? securityProperties.jwt().rememberMeRefreshTokenDays()
@@ -434,10 +548,13 @@ public class AuthService {
 		newSession.setTokenHash(hashToken(refresh.token()));
 		newSession.setExpiresAt(refresh.expiresAt());
 		newSession.setRememberMe(rememberMe);
+		newSession.setIpAddress(normalizeIp(sessionContext == null ? null : sessionContext.ipAddress()));
+		newSession.setUserAgent(truncateUserAgent(sessionContext == null ? null : sessionContext.userAgent()));
 		refreshTokenSessionRepository.save(newSession);
 		if (previousSession != null) {
 			previousSession.setRevokedAt(Instant.now());
 			previousSession.setReplacedByTokenId(refreshTokenId);
+			previousSession.setLastUsedAt(Instant.now());
 			refreshTokenSessionRepository.save(previousSession);
 		}
 		AuthResponse response = new AuthResponse(userMapper.toProfileResponse(user), access.expiresAt());
@@ -456,6 +573,24 @@ public class AuthService {
 		} catch (NoSuchAlgorithmException ex) {
 			throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to hash token");
 		}
+	}
+
+	private void cleanupExpiredSessions(UUID userId) {
+		refreshTokenSessionRepository.deleteByUser_IdAndExpiresAtBefore(userId, Instant.now());
+	}
+
+	private void enforceMaxActiveSessions(UUID userId) {
+		int maxActive = Math.max(1, securityProperties.jwt().maxActiveSessions());
+		List<RefreshTokenSession> active = refreshTokenSessionRepository.findByUser_IdAndRevokedAtIsNullOrderByCreatedAtDesc(userId);
+		if (active.size() < maxActive) {
+			return;
+		}
+		Instant revokedAt = Instant.now();
+		active.stream()
+			.sorted(Comparator.comparing(RefreshTokenSession::getCreatedAt).reversed())
+			.skip(Math.max(0, maxActive - 1L))
+			.forEach(item -> item.setRevokedAt(revokedAt));
+		refreshTokenSessionRepository.saveAll(active);
 	}
 
 	private void invalidateActiveResetTokens(UUID userId) {
@@ -510,10 +645,29 @@ public class AuthService {
 		return builder.toString();
 	}
 
+	private String normalizeIp(String value) {
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		String trimmed = value.trim();
+		return trimmed.length() > 64 ? trimmed.substring(0, 64) : trimmed;
+	}
+
+	private String truncateUserAgent(String value) {
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		String trimmed = value.trim();
+		return trimmed.length() > 512 ? trimmed.substring(0, 512) : trimmed;
+	}
+
 	public record AuthSession(
 		AuthResponse response,
 		TokenPayload accessToken,
 		TokenPayload refreshToken
 	) {
+	}
+
+	public record SessionContext(String userAgent, String ipAddress) {
 	}
 }

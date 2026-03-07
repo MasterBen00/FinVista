@@ -27,3 +27,10 @@ export interface BudgetPayload {
   currency: string
   alertThresholdPercent: number
 }
+
+export interface BudgetRecommendation {
+  category: string
+  suggestedAmount: number
+  currency: string
+  rationale: string
+}

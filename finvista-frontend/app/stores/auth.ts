@@ -9,7 +9,7 @@ export const useAuthStore = defineStore(
 
     const isAuthenticated = computed(() => Boolean(user.value))
 
-    const loginUser = async (payload: { email: string; password: string }) => {
+    const loginUser = async (payload: { email: string; password: string; rememberMe?: boolean }) => {
       loading.value = true
       try {
         const response = await login(payload)
@@ -19,7 +19,7 @@ export const useAuthStore = defineStore(
       }
     }
 
-    const registerUser = async (payload: { fullName: string; email: string; password: string }) => {
+    const registerUser = async (payload: { fullName: string; email: string; password: string; referralCode?: string }) => {
       loading.value = true
       try {
         const response = await register(payload)

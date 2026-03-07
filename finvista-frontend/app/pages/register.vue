@@ -3,22 +3,26 @@ definePageMeta({ middleware: ['guest'] })
 
 const authStore = useAuthStore()
 const toast = useToast()
+const route = useRoute()
+const { track } = useAnalytics()
 const form = reactive({
   fullName: '',
   email: '',
-  password: ''
+  password: '',
+  referralCode: ''
 })
 const errors = reactive({
   fullName: '',
   email: '',
-  password: ''
+  password: '',
+  referralCode: ''
 })
 
 const submitting = ref(false)
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).+$/
 
-const validateField = (field: 'fullName' | 'email' | 'password') => {
+const validateField = (field: 'fullName' | 'email' | 'password' | 'referralCode') => {
   if (field === 'fullName') {
     const value = form.fullName.trim()
     if (!value) {
@@ -30,6 +34,20 @@ const validateField = (field: 'fullName' | 'email' | 'password') => {
       return
     }
     errors.fullName = ''
+    return
+  }
+
+  if (field === 'referralCode') {
+    const value = form.referralCode.trim()
+    if (!value) {
+      errors.referralCode = ''
+      return
+    }
+    if (!/^[A-Za-z0-9]{4,32}$/.test(value)) {
+      errors.referralCode = 'Referral code should be 4-32 letters/numbers'
+      return
+    }
+    errors.referralCode = ''
     return
   }
 
@@ -71,7 +89,8 @@ const validateForm = () => {
   validateField('fullName')
   validateField('email')
   validateField('password')
-  return !errors.fullName && !errors.email && !errors.password
+  validateField('referralCode')
+  return !errors.fullName && !errors.email && !errors.password && !errors.referralCode
 }
 
 const submit = async () => {
@@ -85,8 +104,10 @@ const submit = async () => {
     await authStore.registerUser({
       fullName: form.fullName.trim(),
       email: form.email.trim(),
-      password: form.password
+      password: form.password,
+      referralCode: form.referralCode.trim() || undefined
     })
+    await track('signup_completed', { usedReferral: Boolean(form.referralCode.trim()) })
     toast.add({ title: 'Account created', description: 'Welcome to FinVista.' })
     await navigateTo('/dashboard')
   } catch (error: any) {
@@ -95,6 +116,14 @@ const submit = async () => {
     submitting.value = false
   }
 }
+
+onMounted(() => {
+  const refCode = typeof route.query.ref === 'string' ? route.query.ref : ''
+  if (refCode && !form.referralCode) {
+    form.referralCode = refCode.toUpperCase()
+    validateField('referralCode')
+  }
+})
 </script>
 
 <template>
@@ -152,6 +181,20 @@ const submit = async () => {
               @blur="validateField('password')"
             />
             <p v-if="errors.password" class="text-xs text-red-600 dark:text-red-400">{{ errors.password }}</p>
+          </div>
+        </div>
+        <div class="grid gap-2 sm:grid-cols-[140px_minmax(0,1fr)] sm:items-center">
+          <label for="register-referral" class="text-sm font-medium sm:text-right">Referral (optional)</label>
+          <div class="space-y-1">
+            <UInput
+              id="register-referral"
+              v-model="form.referralCode"
+              autocomplete="off"
+              placeholder="Referral code"
+              :color="errors.referralCode ? 'error' : 'neutral'"
+              @blur="validateField('referralCode')"
+            />
+            <p v-if="errors.referralCode" class="text-xs text-red-600 dark:text-red-400">{{ errors.referralCode }}</p>
           </div>
         </div>
         <div class="pt-2 sm:pl-[148px]">

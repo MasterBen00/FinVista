@@ -46,7 +46,7 @@ Why it matters:
 
 Current limits:
 
-- Attachments or receipt uploads are not implemented yet.
+- Receipt file uploads are supported (`jpg/png/webp/pdf`) with secure authenticated access links.
 
 ### 3. Categories
 
@@ -240,7 +240,7 @@ Why it matters:
 
 - Encourages consistent saving behavior with visible milestones.
 
-### 5. CSV Import (Generic + bKash + Nagad)
+### 5. CSV Import (Generic + bKash)
 
 Purpose:
 
@@ -248,7 +248,7 @@ Purpose:
 
 How it works:
 
-- Upload CSV with parser type (`GENERIC`, `BKASH`, `NAGAD`).
+- Upload CSV with parser type (`GENERIC`, `BKASH`).
 - Import response reports imported/skipped/error counts.
 - Templates are downloadable for correct format.
 

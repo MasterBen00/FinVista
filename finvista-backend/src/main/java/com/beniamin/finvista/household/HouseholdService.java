@@ -9,6 +9,7 @@ import com.beniamin.finvista.household.dto.HouseholdCreateRequest;
 import com.beniamin.finvista.household.dto.HouseholdMemberResponse;
 import com.beniamin.finvista.household.dto.HouseholdResponse;
 import com.beniamin.finvista.household.dto.UpdateHouseholdMemberPermissionRequest;
+import com.beniamin.finvista.plan.PlanPolicyService;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
 import com.beniamin.finvista.user.PlanAccessService;
@@ -29,6 +30,7 @@ public class HouseholdService {
 	private final HouseholdMemberRepository householdMemberRepository;
 	private final AppUserRepository appUserRepository;
 	private final PlanAccessService planAccessService;
+	private final PlanPolicyService planPolicyService;
 	private final HouseholdAccessService householdAccessService;
 	private final AuditService auditService;
 
@@ -74,6 +76,15 @@ public class HouseholdService {
 	public HouseholdResponse addMember(Authentication authentication, UUID householdId, HouseholdAddMemberRequest request) {
 		planAccessService.requirePro(authentication, "family_sharing", "Family sharing");
 		Household household = householdAccessService.ensureOwner(authentication, householdId);
+		var policy = planPolicyService.effectivePolicy(household.getOwnerUser());
+		long memberCount = householdMemberRepository.countByHousehold_Id(household.getId());
+		if (memberCount >= policy.maxHouseholdMembers()) {
+			throw new ApiException(
+				HttpStatus.PAYMENT_REQUIRED,
+				"PLAN_LIMIT_REACHED",
+				"Household member limit reached for your current plan."
+			);
+		}
 		AppUser target = appUserRepository.findByEmailIgnoreCase(request.email().trim().toLowerCase(Locale.ROOT))
 			.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User with email not found"));
 		householdMemberRepository.findByHousehold_IdAndUser_Id(household.getId(), target.getId()).ifPresent(existing -> {

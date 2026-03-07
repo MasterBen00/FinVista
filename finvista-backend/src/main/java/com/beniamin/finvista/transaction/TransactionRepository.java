@@ -77,6 +77,10 @@ public interface TransactionRepository extends JpaRepository<TransactionEntry, U
 
 	List<TransactionEntry> findByUserIdOrderByTransactionDateDescCreatedAtDesc(UUID userId);
 
+	boolean existsByUser_Id(UUID userId);
+
+	long countByUser_Id(UUID userId);
+
 	List<TransactionEntry> findByUser_IdInAndTransactionDateBetweenOrderByTransactionDateDescCreatedAtDesc(
 		List<UUID> userIds,
 		LocalDate fromDate,
@@ -90,4 +94,26 @@ public interface TransactionRepository extends JpaRepository<TransactionEntry, U
 	);
 
 	long countByTransactionDateBetween(LocalDate fromDate, LocalDate toDate);
+
+	@Query("""
+		select max(t.transactionDate)
+		from TransactionEntry t
+		where t.user.id = :userId
+		""")
+	LocalDate lastTransactionDate(@Param("userId") UUID userId);
+
+	@Query("""
+		select distinct t.transactionDate
+		from TransactionEntry t
+		where t.user.id = :userId
+		and t.transactionDate between :fromDate and :toDate
+		order by t.transactionDate desc
+		""")
+	List<LocalDate> distinctTransactionDatesInRange(
+		@Param("userId") UUID userId,
+		@Param("fromDate") LocalDate fromDate,
+		@Param("toDate") LocalDate toDate
+	);
+
+	boolean existsByUser_IdAndTransactionDateBetween(UUID userId, LocalDate fromDate, LocalDate toDate);
 }

@@ -9,6 +9,10 @@ public record OpsProperties(
 	int webhookRetentionDays,
 	int emailDeliveryRetentionDays,
 	int passwordResetRetentionDays,
-	String backupPolicy
+	String backupPolicy,
+	String environment,
+	String release,
+	int clientErrorAlertThreshold,
+	int clientErrorAlertWindowMinutes
 ) {
 }

@@ -1,6 +1,7 @@
 package com.beniamin.finvista.auth;
 
 import com.beniamin.finvista.auth.dto.AuthResponse;
+import com.beniamin.finvista.auth.dto.AuthSessionItemResponse;
 import com.beniamin.finvista.auth.dto.LoginRequest;
 import com.beniamin.finvista.auth.dto.PasswordResetConfirmRequest;
 import com.beniamin.finvista.auth.dto.PasswordResetRequest;
@@ -12,6 +13,8 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PathVariable;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -31,13 +35,13 @@ public class AuthController {
 	private final CookieService cookieService;
 
 	@PostMapping("/register")
-	public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-		return issueSession(authService.register(request));
+	public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request, HttpServletRequest servletRequest) {
+		return issueSession(authService.register(request, sessionContext(servletRequest)));
 	}
 
 	@PostMapping("/login")
-	public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-		return issueSession(authService.login(request));
+	public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
+		return issueSession(authService.login(request, sessionContext(servletRequest)));
 	}
 
 	@PostMapping("/refresh")
@@ -46,7 +50,7 @@ public class AuthController {
 		if (refreshToken == null || refreshToken.isBlank()) {
 			refreshToken = getRefreshTokenFromCookie(servletRequest);
 		}
-		return issueSession(authService.refresh(refreshToken));
+		return issueSession(authService.refresh(refreshToken, sessionContext(servletRequest)));
 	}
 
 	@PostMapping("/logout")
@@ -60,6 +64,17 @@ public class AuthController {
 	@GetMapping("/me")
 	public ResponseEntity<UserProfileResponse> me(Authentication authentication) {
 		return ResponseEntity.ok(authService.currentUser(authentication));
+	}
+
+	@GetMapping("/sessions")
+	public ResponseEntity<List<AuthSessionItemResponse>> sessions(Authentication authentication, HttpServletRequest request) {
+		return ResponseEntity.ok(authService.listSessions(authentication, getRefreshTokenFromCookie(request)));
+	}
+
+	@PostMapping("/sessions/{id}/revoke")
+	public ResponseEntity<Void> revokeSession(Authentication authentication, @PathVariable UUID id) {
+		authService.revokeSession(authentication, id);
+		return ResponseEntity.noContent().build();
 	}
 
 	@GetMapping("/csrf")
@@ -95,6 +110,24 @@ public class AuthController {
 			}
 		}
 		return null;
+	}
+
+	private AuthService.SessionContext sessionContext(HttpServletRequest request) {
+		String userAgent = request.getHeader("User-Agent");
+		String ipAddress = resolveClientIp(request);
+		return new AuthService.SessionContext(userAgent, ipAddress);
+	}
+
+	private String resolveClientIp(HttpServletRequest request) {
+		String forwardedFor = request.getHeader("X-Forwarded-For");
+		if (forwardedFor != null && !forwardedFor.isBlank()) {
+			return forwardedFor.split(",")[0].trim();
+		}
+		String realIp = request.getHeader("X-Real-IP");
+		if (realIp != null && !realIp.isBlank()) {
+			return realIp.trim();
+		}
+		return request.getRemoteAddr();
 	}
 
 	public record MessageResponse(String message) {

@@ -11,6 +11,8 @@ const isOffline = ref(false)
 const openDesktopGroup = ref<string | null>(null)
 const mobileMenuOpen = ref(false)
 const navMenuContainer = ref<HTMLElement | null>(null)
+const commandOpen = ref(false)
+const commandQuery = ref('')
 
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null
 
@@ -55,6 +57,11 @@ const onGlobalClick = (event: MouseEvent) => {
 }
 
 const onGlobalKeyDown = (event: KeyboardEvent) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    commandOpen.value = true
+    return
+  }
   if (event.key === 'Escape') closeMenus()
 }
 
@@ -127,6 +134,41 @@ const navGroups = [
     ]
   }
 ] as const
+
+const primaryNav = [
+  { label: 'Dashboard', to: '/dashboard' },
+  { label: 'Transactions', to: '/transactions' },
+  { label: 'Reports', to: '/reports' },
+  { label: 'Budgets', to: '/budgets' },
+  { label: 'Profile', to: '/profile' }
+] as const
+
+const moreNav = computed(() =>
+  navGroups.flatMap(group => group.items).filter(item => !primaryNav.some(p => p.to === item.to))
+)
+
+const commandItems = computed(() => {
+  const base = [
+    ...primaryNav,
+    ...moreNav.value,
+    { label: 'Pricing', to: '/pricing' },
+    { label: 'API Docs', to: '/api-docs' },
+    { label: 'Support', to: '/support' },
+    { label: 'FAQ', to: '/faq' },
+    { label: 'Privacy', to: '/privacy' },
+    { label: 'Terms', to: '/terms' },
+    ...(authStore.user?.role === 'ADMIN' ? [{ label: 'Admin', to: '/admin' }] : [])
+  ]
+  const q = commandQuery.value.trim().toLowerCase()
+  if (!q) return base
+  return base.filter(item => item.label.toLowerCase().includes(q) || item.to.includes(q))
+})
+
+const goCommand = async (to: string) => {
+  commandOpen.value = false
+  commandQuery.value = ''
+  await navigateTo(to)
+}
 </script>
 
 <template>
@@ -152,43 +194,53 @@ const navGroups = [
             class="w-28"
             @update:model-value="(value) => setPreference(value as 'system' | 'light' | 'dark')"
           />
+          <UButton color="neutral" variant="soft" size="sm" @click="commandOpen = true">Cmd/Ctrl+K</UButton>
 
           <UButton variant="ghost" to="/pricing" @click="closeMenus">Pricing</UButton>
 
           <template v-if="authStore.isAuthenticated">
-            <UButton variant="ghost" to="/dashboard" @click="closeMenus">Dashboard</UButton>
-            <UButton variant="ghost" to="/transactions" @click="closeMenus">Transactions</UButton>
+            <template v-if="authStore.user?.onboardingCompleted">
+              <UButton
+                v-for="item in primaryNav"
+                :key="item.to"
+                variant="ghost"
+                :to="item.to"
+                class="hidden md:inline-flex"
+                @click="closeMenus"
+              >
+                {{ item.label }}
+              </UButton>
 
-            <div v-for="group in navGroups" :key="group.label" class="relative hidden md:block">
-              <button
-                type="button"
-                class="rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-50"
-                :class="{ 'bg-slate-100 dark:bg-slate-800': openDesktopGroup === group.label }"
-                @click.stop="toggleDesktopGroup(group.label)"
-              >
-                {{ group.label }}
-              </button>
-              <div
-                v-if="openDesktopGroup === group.label"
-                class="absolute right-0 z-[70] mt-2 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
-              >
-                <NuxtLink
-                  v-for="item in group.items"
-                  :key="item.to"
-                  :to="item.to"
-                  class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                  @click="closeMenus"
+              <div class="relative hidden md:block">
+                <button
+                  type="button"
+                  class="rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+                  :class="{ 'bg-slate-100 dark:bg-slate-800': openDesktopGroup === 'More' }"
+                  @click.stop="toggleDesktopGroup('More')"
                 >
-                  {{ item.label }}
-                </NuxtLink>
+                  More
+                </button>
+                <div
+                  v-if="openDesktopGroup === 'More'"
+                  class="absolute right-0 z-[70] mt-2 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <NuxtLink
+                    v-for="item in moreNav"
+                    :key="item.to"
+                    :to="item.to"
+                    class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    @click="closeMenus"
+                  >
+                    {{ item.label }}
+                  </NuxtLink>
+                </div>
               </div>
-            </div>
-
-            <UButton variant="ghost" to="/profile" @click="closeMenus">Profile</UButton>
+            </template>
+            <UButton v-else variant="ghost" to="/onboarding" @click="closeMenus">Onboarding</UButton>
             <UButton v-if="authStore.user?.role === 'ADMIN'" variant="ghost" to="/admin" @click="closeMenus">Admin</UButton>
           </template>
 
-          <div v-if="authStore.isAuthenticated" class="relative md:hidden">
+          <div v-if="authStore.isAuthenticated && authStore.user?.onboardingCompleted" class="relative md:hidden">
             <button
               type="button"
               class="rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-50"
@@ -201,15 +253,15 @@ const navGroups = [
               v-if="mobileMenuOpen"
               class="absolute right-0 z-[70] mt-2 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
             >
-              <NuxtLink to="/reports" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Reports</NuxtLink>
-              <NuxtLink to="/categories" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Categories</NuxtLink>
-              <NuxtLink to="/accounts" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Accounts</NuxtLink>
-              <NuxtLink to="/budgets" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Budgets</NuxtLink>
-              <NuxtLink to="/goals" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Goals</NuxtLink>
-              <NuxtLink to="/recurring" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Recurring</NuxtLink>
-              <NuxtLink to="/import" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Import</NuxtLink>
-              <NuxtLink to="/household" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Household</NuxtLink>
-              <NuxtLink to="/notifications" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Notifications</NuxtLink>
+              <NuxtLink
+                v-for="item in [...primaryNav, ...moreNav]"
+                :key="item.to"
+                :to="item.to"
+                class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                @click="closeMenus"
+              >
+                {{ item.label }}
+              </NuxtLink>
               <NuxtLink v-if="authStore.user?.role === 'ADMIN'" to="/admin" class="block rounded-md px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" @click="closeMenus">Admin</NuxtLink>
             </div>
           </div>
@@ -222,5 +274,38 @@ const navGroups = [
     <main class="mx-auto max-w-5xl px-4 py-6">
       <slot />
     </main>
+    <footer class="border-t border-slate-200 bg-white/70 px-4 py-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
+        <p>FinVista</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <NuxtLink to="/api-docs" class="hover:underline">API Docs</NuxtLink>
+          <NuxtLink to="/privacy" class="hover:underline">Privacy</NuxtLink>
+          <NuxtLink to="/terms" class="hover:underline">Terms</NuxtLink>
+          <NuxtLink to="/faq" class="hover:underline">FAQ</NuxtLink>
+          <NuxtLink to="/support" class="hover:underline">Support</NuxtLink>
+        </div>
+      </div>
+    </footer>
+
+    <UModal v-model:open="commandOpen" title="Quick command">
+      <template #body>
+        <div class="space-y-3">
+          <UInput v-model="commandQuery" placeholder="Type a page name..." autofocus />
+          <div class="max-h-72 space-y-1 overflow-y-auto">
+            <button
+              v-for="item in commandItems"
+              :key="item.to"
+              type="button"
+              class="w-full rounded-md px-3 py-2 text-left text-sm transition hover:bg-muted"
+              @click="goCommand(item.to)"
+            >
+              <span class="font-medium">{{ item.label }}</span>
+              <span class="ml-2 text-xs text-muted">{{ item.to }}</span>
+            </button>
+            <p v-if="!commandItems.length" class="text-sm text-muted">No matching command.</p>
+          </div>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

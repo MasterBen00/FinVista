@@ -1,16 +1,28 @@
 ﻿<script setup lang="ts">
 const authStore = useAuthStore()
 const { getPricing, upgrade } = useBillingApi()
+const { getCurrentPolicy } = usePlanAdminApi()
 const toast = useToast()
+const { track } = useAnalytics()
 
 const plans = ref<any[]>([])
 const loading = ref(false)
 const upgrading = ref(false)
+const policy = ref<any | null>(null)
 
 const load = async () => {
   loading.value = true
   try {
     plans.value = await getPricing()
+    if (authStore.isAuthenticated) {
+      try {
+        policy.value = await getCurrentPolicy()
+      } catch {
+        policy.value = null
+      }
+    } else {
+      policy.value = null
+    }
   } catch (error: any) {
     toast.add({ title: 'Failed to load pricing', description: error?.message || 'Try again', color: 'error' })
   } finally {
@@ -20,11 +32,13 @@ const load = async () => {
 
 const onUpgrade = async () => {
   if (!authStore.isAuthenticated) {
+    await track('upgrade_nudge_viewed', { source: 'pricing', unauthenticated: true })
     await navigateTo('/login')
     return
   }
   upgrading.value = true
   try {
+    await track('upgrade_checkout_started', { source: 'pricing' })
     const updated = await upgrade()
     authStore.setUser(updated)
     toast.add({ title: 'Upgraded', description: 'Your Pro plan is now active.' })
@@ -43,6 +57,20 @@ await load()
     <UCard>
       <template #header><h1 class="text-2xl font-semibold">Pricing</h1></template>
       <p class="text-sm text-muted">Choose the plan that matches your finance journey.</p>
+      <div v-if="policy" class="mt-3 grid gap-2 text-sm md:grid-cols-3">
+        <UCard>
+          <p class="text-xs text-muted">AI daily quota</p>
+          <p class="font-semibold">{{ policy.aiDailyLimit }}</p>
+        </UCard>
+        <UCard>
+          <p class="text-xs text-muted">Report exports/month</p>
+          <p class="font-semibold">{{ policy.monthlyReportExports }}</p>
+        </UCard>
+        <UCard>
+          <p class="text-xs text-muted">Max household members</p>
+          <p class="font-semibold">{{ policy.maxHouseholdMembers }}</p>
+        </UCard>
+      </div>
     </UCard>
 
     <AppLoadingState v-if="loading" />

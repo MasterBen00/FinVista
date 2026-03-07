@@ -11,6 +11,11 @@ public record UserProfileResponse(
 	String language,
 	String plan,
 	String role,
+	boolean onboardingCompleted,
+	String referralCode,
+	String timezone,
+	boolean weeklySummaryEmailEnabled,
+	boolean nudgeOptIn,
 	Instant createdAt
 ) {
 }

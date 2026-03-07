@@ -54,6 +54,9 @@ public class TransactionEntry {
 	@Column(columnDefinition = "TEXT")
 	private String notes;
 
+	@Column(name = "receipt_url", length = 500)
+	private String receiptUrl;
+
 	@Column(name = "from_account", length = 60)
 	private String fromAccount;
 

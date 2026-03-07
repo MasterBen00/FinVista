@@ -17,6 +17,7 @@ public record CreateTransactionRequest(
 	@NotBlank @Size(max = 60) String category,
 	@Size(max = 255) String description,
 	@Size(max = 2000) String notes,
+	@Size(max = 500) String receiptUrl,
 	@Size(max = 60) String fromAccount,
 	@Size(max = 60) String toAccount,
 	UUID accountId,

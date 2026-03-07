@@ -35,16 +35,31 @@ public class RefreshTokenSession {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	@Column(name = "last_used_at")
+	private Instant lastUsedAt;
+
 	@Column(name = "revoked_at")
 	private Instant revokedAt;
 
 	@Column(name = "replaced_by_token_id")
 	private UUID replacedByTokenId;
 
+	@Column(name = "remember_me", nullable = false)
+	private boolean rememberMe;
+
+	@Column(name = "ip_address", length = 64)
+	private String ipAddress;
+
+	@Column(name = "user_agent", length = 512)
+	private String userAgent;
+
 	@PrePersist
 	void onCreate() {
 		if (createdAt == null) {
 			createdAt = Instant.now();
+		}
+		if (lastUsedAt == null) {
+			lastUsedAt = createdAt;
 		}
 	}
 }

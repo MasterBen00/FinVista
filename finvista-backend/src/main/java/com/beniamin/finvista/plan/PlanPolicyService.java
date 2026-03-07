@@ -43,7 +43,17 @@ public class PlanPolicyService {
 		int aiDailyLimit = override != null && override.getAiDailyLimitOverride() != null
 			? Math.max(0, override.getAiDailyLimitOverride())
 			: Math.max(0, defaults.aiDailyLimit());
-		return new EffectivePolicy(effectivePlan, aiEnabled, reportsEnabled, familyEnabled, aiDailyLimit, override != null);
+		return new EffectivePolicy(
+			effectivePlan,
+			aiEnabled,
+			reportsEnabled,
+			familyEnabled,
+			aiDailyLimit,
+			Math.max(0, defaults.monthlyReportExports()),
+			Math.max(1, defaults.maxHouseholdMembers()),
+			Math.max(0, defaults.maxActiveReportSchedules()),
+			override != null
+		);
 	}
 
 	@Transactional(readOnly = true)
@@ -66,6 +76,28 @@ public class PlanPolicyService {
 			policy.advancedReportsEnabled(),
 			policy.familySharingEnabled(),
 			policy.aiDailyLimit(),
+			policy.monthlyReportExports(),
+			policy.maxHouseholdMembers(),
+			policy.maxActiveReportSchedules(),
+			policy.hasOverride()
+		);
+	}
+
+	@Transactional(readOnly = true)
+	public PlanPolicyResponse currentPolicy(Authentication authentication) {
+		AppUser user = requireUser(authentication);
+		EffectivePolicy policy = effectivePolicy(user);
+		return new PlanPolicyResponse(
+			user.getId(),
+			user.getEmail(),
+			policy.effectivePlan(),
+			policy.aiInsightsEnabled(),
+			policy.advancedReportsEnabled(),
+			policy.familySharingEnabled(),
+			policy.aiDailyLimit(),
+			policy.monthlyReportExports(),
+			policy.maxHouseholdMembers(),
+			policy.maxActiveReportSchedules(),
 			policy.hasOverride()
 		);
 	}
@@ -143,6 +175,9 @@ public class PlanPolicyService {
 		boolean advancedReportsEnabled,
 		boolean familySharingEnabled,
 		int aiDailyLimit,
+		int monthlyReportExports,
+		int maxHouseholdMembers,
+		int maxActiveReportSchedules,
 		boolean hasOverride
 	) {
 	}

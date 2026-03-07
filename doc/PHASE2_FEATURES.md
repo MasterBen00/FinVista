@@ -48,5 +48,5 @@ Transaction table changes:
 ## Notes
 
 - Transfer is now account-linked through IDs (not only text placeholders).
-- CSV import supports `GENERIC`, `BKASH`, and `NAGAD`.
+- CSV import supports `GENERIC` and `BKASH`.
 - Email notifications are currently implemented as a stub endpoint for future provider integration.

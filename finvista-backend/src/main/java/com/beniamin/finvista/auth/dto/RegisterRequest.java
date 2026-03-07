@@ -11,6 +11,7 @@ public record RegisterRequest(
 	@NotBlank
 	@Size(min = 8, max = 72)
 	@Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "Password must include letters and numbers")
-	String password
+	String password,
+	@Size(max = 32) String referralCode
 ) {
 }

@@ -1,4 +1,4 @@
-export default defineNuxtRouteMiddleware(async () => {
+export default defineNuxtRouteMiddleware(async (to) => {
   const authStore = useAuthStore()
 
   if (!authStore.user) {
@@ -7,5 +7,9 @@ export default defineNuxtRouteMiddleware(async () => {
 
   if (!authStore.isAuthenticated) {
     return navigateTo('/login')
+  }
+
+  if (!authStore.user?.onboardingCompleted && to.path !== '/onboarding') {
+    return navigateTo('/onboarding')
   }
 })

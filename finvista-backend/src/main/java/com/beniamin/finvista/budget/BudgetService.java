@@ -2,6 +2,7 @@ package com.beniamin.finvista.budget;
 
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.budget.dto.BudgetRequest;
+import com.beniamin.finvista.budget.dto.BudgetRecommendationResponse;
 import com.beniamin.finvista.budget.dto.BudgetResponse;
 import com.beniamin.finvista.budget.dto.BudgetStatusResponse;
 import com.beniamin.finvista.common.ApiException;
@@ -40,6 +41,23 @@ public class BudgetService {
 			? budgetPlanRepository.findByUser_IdAndYearAndMonthOrderByCategoryAsc(userId, year, month)
 			: budgetPlanRepository.findByUser_IdOrderByYearDescMonthDescCategoryAsc(userId);
 		return items.stream().map(this::toResponse).toList();
+	}
+
+	@Transactional(readOnly = true)
+	public List<BudgetRecommendationResponse> recommendations(Authentication authentication) {
+		UUID userId = userId(authentication);
+		YearMonth current = YearMonth.now();
+		LocalDate from = current.minusMonths(3).atDay(1);
+		LocalDate to = current.minusMonths(1).atEndOfMonth();
+		return budgetPlanRepository.recommendFromRecentExpenseHistory(userId, from, to)
+			.stream()
+			.map(item -> new BudgetRecommendationResponse(
+				item.getCategory(),
+				item.getSuggestedAmount(),
+				item.getCurrency(),
+				"Based on your average monthly spend in the last 3 months with a 10% safety buffer."
+			))
+			.toList();
 	}
 
 	@Transactional

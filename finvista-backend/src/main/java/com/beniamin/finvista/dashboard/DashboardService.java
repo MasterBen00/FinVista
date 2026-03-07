@@ -2,6 +2,7 @@ package com.beniamin.finvista.dashboard;
 
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
+import com.beniamin.finvista.common.ExpiringMemoryCacheService;
 import com.beniamin.finvista.currency.CurrencyConversionService;
 import com.beniamin.finvista.dashboard.dto.CategoryBreakdownItem;
 import com.beniamin.finvista.dashboard.dto.DashboardSummaryResponse;
@@ -20,6 +21,7 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,6 +41,7 @@ public class DashboardService {
 	private final TransactionMapper transactionMapper;
 	private final AppUserRepository appUserRepository;
 	private final CurrencyConversionService currencyConversionService;
+	private final ExpiringMemoryCacheService cacheService;
 
 	@Transactional(readOnly = true)
 	public DashboardSummaryResponse summary(Authentication authentication, Integer months) {
@@ -50,7 +53,11 @@ public class DashboardService {
 		if (effectiveMonths < 6 || effectiveMonths > 12) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Months must be between 6 and 12");
 		}
+		String cacheKey = "dashboard:%s:%d:%s".formatted(userId, effectiveMonths, defaultCurrency);
+		return cacheService.getOrCompute(cacheKey, Duration.ofSeconds(45), () -> computeSummary(userId, defaultCurrency, effectiveMonths));
+	}
 
+	private DashboardSummaryResponse computeSummary(UUID userId, String defaultCurrency, int effectiveMonths) {
 		LocalDate today = LocalDate.now(ZoneOffset.UTC);
 		LocalDate monthStart = today.withDayOfMonth(1);
 		LocalDate monthEnd = today.withDayOfMonth(today.lengthOfMonth());

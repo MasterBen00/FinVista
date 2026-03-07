@@ -5,8 +5,10 @@ definePageMeta({ middleware: ['auth'] })
 
 const { listHouseholds, createHousehold, addMember, removeMember, updateMemberPermissions, sharedTransactions, sharedReportSummary, sharedBudgetStatus } = useHouseholdApi()
 const { upgrade } = useBillingApi()
+const { track } = useAnalytics()
 const authStore = useAuthStore()
 const toast = useToast()
+const { t } = useI18n()
 const items = ref<Household[]>([])
 const form = reactive({ name: '' })
 const memberEmails = reactive<Record<string, string>>({})
@@ -15,6 +17,8 @@ const loading = ref(false)
 const isPro = computed(() => authStore.user?.plan === 'PRO')
 const selectedHouseholdId = ref<string>('')
 const sharedLoading = ref(false)
+const removeModalOpen = ref(false)
+const pendingRemoval = ref<{ householdId: string; memberUserId: string; label: string } | null>(null)
 const shared = reactive({
   transactionsCount: 0,
   income: '0',
@@ -39,7 +43,7 @@ const load = async () => {
       await loadSharedSnapshot()
     }
   } catch (error: any) {
-    toast.add({ title: 'Failed to load households', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.failed_to_load_households'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     loading.value = false
   }
@@ -67,7 +71,7 @@ const loadSharedSnapshot = async () => {
       overBudget: item.overBudget
     }))
   } catch (error: any) {
-    toast.add({ title: 'Shared data load failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.shared_data_load_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     sharedLoading.value = false
   }
@@ -95,22 +99,37 @@ const savePermissions = async (householdId: string, member: any) => {
     canViewReports: !!member.canViewReports,
     canViewBudgets: !!member.canViewBudgets
   })
-  toast.add({ title: 'Member permissions updated' })
+  toast.add({ title: t('text.member_permissions_updated') })
   await load()
 }
 
 const onUpgrade = async () => {
   upgrading.value = true
   try {
+    await track('upgrade_checkout_started', { source: 'household' })
     const updated = await upgrade()
     authStore.setUser(updated)
-    toast.add({ title: 'Plan upgraded', description: 'Family sharing is now unlocked.' })
+    toast.add({ title: t('text.plan_upgraded'), description: t('text.family_sharing_unlocked') })
     await load()
   } catch (error: any) {
-    toast.add({ title: 'Upgrade failed', description: error?.message || 'Try again', color: 'error' })
+    toast.add({ title: t('text.upgrade_failed'), description: error?.message || t('text.try_again'), color: 'error' })
   } finally {
     upgrading.value = false
   }
+}
+
+const askRemoveMember = (householdId: string, memberUserId: string, label: string) => {
+  pendingRemoval.value = { householdId, memberUserId, label }
+  removeModalOpen.value = true
+}
+
+const confirmRemoveMember = async () => {
+  if (!pendingRemoval.value) return
+  await removeMember(pendingRemoval.value.householdId, pendingRemoval.value.memberUserId)
+  toast.add({ title: t('text.member_removed') })
+  removeModalOpen.value = false
+  pendingRemoval.value = null
+  await load()
 }
 
 await Promise.all([authStore.fetchMe(), load()])
@@ -122,44 +141,52 @@ await Promise.all([authStore.fetchMe(), load()])
       v-if="!isPro"
       color="warning"
       variant="soft"
-      title="Family sharing is a Pro feature"
-      description="Upgrade to Pro to create households and collaborate with members."
+      :title="t('text.family_sharing_is_pro_feature')"
+      :description="t('text.upgrade_to_pro_households')"
     >
       <template #actions>
-        <UButton size="xs" color="warning" variant="solid" :loading="upgrading" @click="onUpgrade">Upgrade</UButton>
+        <UButton size="xs" color="warning" variant="solid" :loading="upgrading" @click="onUpgrade">{{ t('text.upgrade') }}</UButton>
       </template>
     </UAlert>
 
     <UCard>
-      <template #header><h1 class="text-xl font-semibold">Family Sharing / Household</h1></template>
+      <template #header><h1 class="text-xl font-semibold">{{ t('text.family_sharing_household') }}</h1></template>
       <form class="flex gap-2" @submit.prevent="submit">
-        <UInput v-model="form.name" placeholder="Household name" :disabled="!isPro" />
-        <UButton type="submit" :disabled="!isPro">Create</UButton>
+        <UInput v-model="form.name" :placeholder="t('text.household_name')" :disabled="!isPro" />
+        <UButton type="submit" :disabled="!isPro">{{ t('text.create') }}</UButton>
       </form>
     </UCard>
 
     <UCard>
-      <template #header><h2 class="text-lg font-semibold">Households</h2></template>
+      <template #header><h2 class="text-lg font-semibold">{{ t('text.households') }}</h2></template>
       <AppLoadingState v-if="loading" />
-      <AppEmptyState v-else-if="!items.length" title="No households yet" description="Create one to start shared finance." />
+      <AppEmptyState v-else-if="!items.length" :title="t('text.no_households_yet')" :description="t('text.create_household_start_shared_finance')" />
       <div v-else class="space-y-4">
         <div v-for="h in items" :key="h.id" class="rounded-xl border border-default p-3">
           <p class="font-medium">{{ h.name }}</p>
           <div class="mt-2 flex gap-2">
-            <UInput v-model="memberEmails[h.id]" placeholder="Member email" :disabled="!isPro || h.ownerUserId !== authStore.user?.id" />
-            <UButton size="sm" variant="soft" :disabled="!isPro || h.ownerUserId !== authStore.user?.id" @click="add(h.id)">Add member</UButton>
+            <UInput v-model="memberEmails[h.id]" :placeholder="t('text.member_email')" :disabled="!isPro || h.ownerUserId !== authStore.user?.id" />
+            <UButton size="sm" variant="soft" :disabled="!isPro || h.ownerUserId !== authStore.user?.id" @click="add(h.id)">{{ t('text.add_member') }}</UButton>
           </div>
           <div class="mt-3 space-y-2">
             <div v-for="m in h.members" :key="m.userId" class="rounded-lg border border-default/60 p-2 text-sm">
               <div class="flex items-center justify-between gap-2">
                 <span>{{ m.fullName }} ({{ m.email }}) - {{ m.role }}</span>
-                <UButton v-if="m.role !== 'OWNER' && h.ownerUserId === authStore.user?.id" size="xs" color="error" variant="soft" @click="removeMember(h.id, m.userId).then(load)">Remove</UButton>
+                <UButton
+                  v-if="m.role !== 'OWNER' && h.ownerUserId === authStore.user?.id"
+                  size="xs"
+                  color="error"
+                  variant="soft"
+                  @click="askRemoveMember(h.id, m.userId, `${m.fullName} (${m.email})`)"
+                >
+                  {{ t('text.remove') }}
+                </UButton>
               </div>
 
               <div v-if="m.role !== 'OWNER'" class="mt-2 grid gap-2 md:grid-cols-4">
-                <USwitch v-model="m.canViewTransactions" label="Transactions" :disabled="h.ownerUserId !== authStore.user?.id" />
-                <USwitch v-model="m.canViewReports" label="Reports" :disabled="h.ownerUserId !== authStore.user?.id" />
-                <USwitch v-model="m.canViewBudgets" label="Budgets" :disabled="h.ownerUserId !== authStore.user?.id" />
+                <USwitch v-model="m.canViewTransactions" :label="t('text.transactions')" :disabled="h.ownerUserId !== authStore.user?.id" />
+                <USwitch v-model="m.canViewReports" :label="t('text.reports')" :disabled="h.ownerUserId !== authStore.user?.id" />
+                <USwitch v-model="m.canViewBudgets" :label="t('text.budgets')" :disabled="h.ownerUserId !== authStore.user?.id" />
                 <div class="flex items-center">
                   <UButton
                     size="xs"
@@ -168,7 +195,7 @@ await Promise.all([authStore.fetchMe(), load()])
                     :disabled="h.ownerUserId !== authStore.user?.id"
                     @click="savePermissions(h.id, m)"
                   >
-                    Save permissions
+                    {{ t('text.save_permissions') }}
                   </UButton>
                 </div>
               </div>
@@ -181,7 +208,7 @@ await Promise.all([authStore.fetchMe(), load()])
     <UCard v-if="isPro && items.length">
       <template #header>
         <div class="flex items-center justify-between gap-3">
-          <h2 class="text-lg font-semibold">Shared Snapshot</h2>
+          <h2 class="text-lg font-semibold">{{ t('text.shared_snapshot') }}</h2>
           <div class="flex items-center gap-2">
             <USelect
               v-model="selectedHouseholdId"
@@ -189,7 +216,7 @@ await Promise.all([authStore.fetchMe(), load()])
               class="w-56"
               @update:model-value="loadSharedSnapshot"
             />
-            <UButton size="sm" color="neutral" variant="soft" :loading="sharedLoading" @click="loadSharedSnapshot">Refresh</UButton>
+            <UButton size="sm" color="neutral" variant="soft" :loading="sharedLoading" @click="loadSharedSnapshot">{{ t('text.refresh') }}</UButton>
           </div>
         </div>
       </template>
@@ -197,26 +224,26 @@ await Promise.all([authStore.fetchMe(), load()])
       <AppLoadingState v-if="sharedLoading" />
       <div v-else class="grid gap-3 md:grid-cols-4">
         <UCard>
-          <p class="text-xs text-muted">Transactions (month)</p>
+          <p class="text-xs text-muted">{{ t('text.transactions_month') }}</p>
           <p class="text-lg font-semibold">{{ shared.transactionsCount }}</p>
         </UCard>
         <UCard>
-          <p class="text-xs text-muted">Income</p>
+          <p class="text-xs text-muted">{{ t('text.income') }}</p>
           <p class="text-lg font-semibold text-emerald-600">{{ shared.income }}</p>
         </UCard>
         <UCard>
-          <p class="text-xs text-muted">Expense</p>
+          <p class="text-xs text-muted">{{ t('text.expense') }}</p>
           <p class="text-lg font-semibold text-rose-600">{{ shared.expense }}</p>
         </UCard>
         <UCard>
-          <p class="text-xs text-muted">Net</p>
+          <p class="text-xs text-muted">{{ t('text.net') }}</p>
           <p class="text-lg font-semibold">{{ shared.net }}</p>
         </UCard>
       </div>
 
       <div class="mt-3 space-y-2">
-        <p class="text-sm font-medium">Budget health</p>
-        <AppEmptyState v-if="!shared.budgetStatuses.length" title="No shared budget plans" description="Create shared budgets to track household spending." />
+        <p class="text-sm font-medium">{{ t('text.budget_health') }}</p>
+        <AppEmptyState v-if="!shared.budgetStatuses.length" :title="t('text.no_shared_budget_plans')" :description="t('text.create_shared_budgets_track_spending')" />
         <div v-for="item in shared.budgetStatuses.slice(0, 8)" :key="item.category" class="flex items-center justify-between text-sm">
           <span>{{ item.category }}</span>
           <UBadge :color="item.overBudget ? 'error' : item.spentPercent >= 80 ? 'warning' : 'success'" variant="soft">
@@ -225,5 +252,21 @@ await Promise.all([authStore.fetchMe(), load()])
         </div>
       </div>
     </UCard>
+
+    <UModal v-model:open="removeModalOpen" :title="t('text.remove_household_member')">
+      <template #body>
+        <p class="text-sm text-muted">
+          Remove
+          <span class="font-medium text-highlighted">{{ pendingRemoval?.label || 'this member' }}</span>
+          {{ t('text.from_the_household') }}
+        </p>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="soft" @click="removeModalOpen = false">{{ t('text.cancel') }}</UButton>
+          <UButton color="error" @click="confirmRemoveMember">{{ t('text.remove') }}</UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

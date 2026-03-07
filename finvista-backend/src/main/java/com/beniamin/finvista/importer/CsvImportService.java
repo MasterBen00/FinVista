@@ -55,7 +55,6 @@ public class CsvImportService {
 					TransactionEntry tx = switch (type) {
 						case GENERIC -> parseGeneric(user, cols);
 						case BKASH -> parseBkash(user, cols);
-						case NAGAD -> parseNagad(user, cols);
 					};
 					transactionRepository.save(tx);
 					imported++;
@@ -77,9 +76,6 @@ public class CsvImportService {
 			case BKASH ->
 				"Date,Type,Amount,Details\n" +
 				"2026-03-01,Cash Out,500.00,Groceries\n";
-			case NAGAD ->
-				"Date,Transaction,Amount,Remarks\n" +
-				"2026-03-01,Payment,220.00,Ride fare\n";
 		};
 	}
 
@@ -113,19 +109,6 @@ public class CsvImportService {
 		String details = cols[3].trim();
 		AccountWallet source = accountService.findOrCreateByName(user.getId(), "bKash", "BDT");
 		return newTx(user, date, type, type == TransactionType.INCOME ? "Refund" : "Mobile Wallet", amount, "BDT", details, "Imported from bKash", source, null);
-	}
-
-	private TransactionEntry parseNagad(AppUser user, String[] cols) {
-		if (cols.length < 4) {
-			throw new IllegalArgumentException("Expected 4 columns for Nagad CSV");
-		}
-		LocalDate date = LocalDate.parse(cols[0].trim());
-		String typeLabel = cols[1].trim().toLowerCase(Locale.ROOT);
-		TransactionType type = typeLabel.contains("cash in") || typeLabel.contains("receive") ? TransactionType.INCOME : TransactionType.EXPENSE;
-		BigDecimal amount = new BigDecimal(cols[2].trim());
-		String remarks = cols[3].trim();
-		AccountWallet source = accountService.findOrCreateByName(user.getId(), "Nagad", "BDT");
-		return newTx(user, date, type, type == TransactionType.INCOME ? "Refund" : "Mobile Wallet", amount, "BDT", remarks, "Imported from Nagad", source, null);
 	}
 
 	private TransactionEntry newTx(

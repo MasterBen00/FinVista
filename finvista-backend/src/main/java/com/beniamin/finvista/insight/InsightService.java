@@ -5,6 +5,9 @@ import com.beniamin.finvista.ai.AiProviderClient;
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
 import com.beniamin.finvista.insight.dto.InsightItemResponse;
+import com.beniamin.finvista.insight.dto.InsightActionResponse;
+import com.beniamin.finvista.insight.dto.CashflowForecastResponse;
+import com.beniamin.finvista.insight.dto.InsightAnomalyResponse;
 import com.beniamin.finvista.insight.dto.InsightStatusResponse;
 import com.beniamin.finvista.plan.PlanPolicyService;
 import com.beniamin.finvista.transaction.TransactionEntry;
@@ -17,10 +20,12 @@ import com.beniamin.finvista.user.UserPlan;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -147,6 +152,149 @@ public class InsightService {
 			windowSeconds(plan),
 			policy.aiDailyLimit() > 0 ? policy.aiDailyLimit() : dailyLimit(plan)
 		);
+	}
+
+	@Transactional(readOnly = true)
+	public List<InsightActionResponse> actions(Authentication authentication) {
+		AppUser user = loadUser(authentication);
+		LocalDate today = LocalDate.now(ZoneOffset.UTC);
+		LocalDate monthStart = today.withDayOfMonth(1);
+		List<TransactionEntry> monthTx = transactionRepository
+			.findByUserIdAndTransactionDateBetweenOrderByTransactionDateDescCreatedAtDesc(user.getId(), monthStart, today);
+		List<InsightActionResponse> actions = new ArrayList<>();
+
+		BigDecimal income = monthTx.stream()
+			.filter(tx -> tx.getType() == TransactionType.INCOME)
+			.map(TransactionEntry::getAmount)
+			.reduce(BigDecimal.ZERO, BigDecimal::add);
+		BigDecimal expense = monthTx.stream()
+			.filter(tx -> tx.getType() == TransactionType.EXPENSE)
+			.map(TransactionEntry::getAmount)
+			.reduce(BigDecimal.ZERO, BigDecimal::add);
+
+		if (income.signum() > 0 && expense.compareTo(income) > 0) {
+			actions.add(new InsightActionResponse(
+				"Stop negative cashflow this month",
+				"Your current expense exceeded income. Set a hard cap on top 2 spending categories for the rest of this month.",
+				"E mashe apnar khoroch income er cheye beshi. Top 2 category te baki masher jonne hard cap set korun.",
+				"high",
+				"/budgets"
+			));
+		}
+
+		Map<String, BigDecimal> expenseByCategory = new HashMap<>();
+		for (TransactionEntry tx : monthTx) {
+			if (tx.getType() != TransactionType.EXPENSE) {
+				continue;
+			}
+			expenseByCategory.merge(tx.getCategory(), tx.getAmount(), BigDecimal::add);
+		}
+		expenseByCategory.entrySet().stream()
+			.max(Map.Entry.comparingByValue())
+			.ifPresent(top -> actions.add(new InsightActionResponse(
+				"Optimize top expense category",
+				"Your highest spend category this month is " + top.getKey() + ". Try a 10% reduction target this week.",
+				"Ei mashe sobcheye beshi khoroch category " + top.getKey() + ". Ei week e 10% komanor target nin.",
+				"medium",
+				"/transactions"
+			)));
+
+		if (actions.isEmpty()) {
+			actions.add(new InsightActionResponse(
+				"Keep consistency",
+				"Your spending trend looks stable. Keep logging daily so forecasts remain accurate.",
+				"Apnar spending trend stable. Forecast accurate rakhte protidin transaction add korun.",
+				"low",
+				"/dashboard"
+			));
+		}
+		return actions.size() > 5 ? actions.subList(0, 5) : actions;
+	}
+
+	@Transactional(readOnly = true)
+	public CashflowForecastResponse forecast(Authentication authentication, Integer days) {
+		AppUser user = loadUser(authentication);
+		int horizon = days == null ? 30 : Math.max(7, Math.min(days, 90));
+		LocalDate today = LocalDate.now(ZoneOffset.UTC);
+		LocalDate start = today.minusDays(89);
+		List<TransactionEntry> txs = transactionRepository
+			.findByUserIdAndTransactionDateBetweenOrderByTransactionDateAsc(user.getId(), start, today);
+
+		BigDecimal currentBalance = transactionRepository.netBalance(user.getId());
+		BigDecimal totalIncome = txs.stream()
+			.filter(tx -> tx.getType() == TransactionType.INCOME)
+			.map(TransactionEntry::getAmount)
+			.reduce(BigDecimal.ZERO, BigDecimal::add);
+		BigDecimal totalExpense = txs.stream()
+			.filter(tx -> tx.getType() == TransactionType.EXPENSE)
+			.map(TransactionEntry::getAmount)
+			.reduce(BigDecimal.ZERO, BigDecimal::add);
+		BigDecimal dayCount = BigDecimal.valueOf(Math.max(1, 90));
+		BigDecimal dailyIncome = totalIncome.divide(dayCount, 6, RoundingMode.HALF_UP);
+		BigDecimal dailyExpense = totalExpense.divide(dayCount, 6, RoundingMode.HALF_UP);
+		BigDecimal projectedIncome = dailyIncome.multiply(BigDecimal.valueOf(horizon)).setScale(2, RoundingMode.HALF_UP);
+		BigDecimal projectedExpense = dailyExpense.multiply(BigDecimal.valueOf(horizon)).setScale(2, RoundingMode.HALF_UP);
+		BigDecimal projectedBalance = currentBalance.add(projectedIncome).subtract(projectedExpense).setScale(2, RoundingMode.HALF_UP);
+		String risk = projectedBalance.signum() < 0 ? "high" : projectedBalance.compareTo(currentBalance) < 0 ? "medium" : "low";
+		List<String> notes = List.of(
+			"Forecast uses your last 90 days spending pattern.",
+			"Adjust recurring bills and savings plans to improve projected balance."
+		);
+		return new CashflowForecastResponse(
+			horizon,
+			currentBalance.setScale(2, RoundingMode.HALF_UP),
+			projectedBalance,
+			projectedIncome,
+			projectedExpense,
+			risk,
+			notes
+		);
+	}
+
+	@Transactional(readOnly = true)
+	public List<InsightAnomalyResponse> anomalies(Authentication authentication) {
+		AppUser user = loadUser(authentication);
+		LocalDate today = LocalDate.now(ZoneOffset.UTC);
+		LocalDate start = today.minusDays(90);
+		List<TransactionEntry> txs = transactionRepository
+			.findByUserIdAndTransactionDateBetweenOrderByTransactionDateDescCreatedAtDesc(user.getId(), start, today)
+			.stream()
+			.filter(tx -> tx.getType() == TransactionType.EXPENSE)
+			.toList();
+		if (txs.isEmpty()) {
+			return List.of();
+		}
+		Map<String, BigDecimal> avgByCategory = new HashMap<>();
+		Map<String, Long> countByCategory = new HashMap<>();
+		for (TransactionEntry tx : txs) {
+			avgByCategory.merge(tx.getCategory(), tx.getAmount(), BigDecimal::add);
+			countByCategory.merge(tx.getCategory(), 1L, Long::sum);
+		}
+		for (Map.Entry<String, BigDecimal> entry : avgByCategory.entrySet()) {
+			long count = countByCategory.getOrDefault(entry.getKey(), 1L);
+			entry.setValue(entry.getValue().divide(BigDecimal.valueOf(count), 4, RoundingMode.HALF_UP));
+		}
+		return txs.stream()
+			.filter(tx -> {
+				BigDecimal avg = avgByCategory.getOrDefault(tx.getCategory(), tx.getAmount());
+				BigDecimal threshold = avg.multiply(BigDecimal.valueOf(2.0));
+				return tx.getAmount().compareTo(threshold) > 0;
+			})
+			.sorted(Comparator.comparing(TransactionEntry::getAmount).reversed())
+			.limit(5)
+			.map(tx -> {
+				BigDecimal avg = avgByCategory.getOrDefault(tx.getCategory(), tx.getAmount());
+				return new InsightAnomalyResponse(
+					tx.getId(),
+					tx.getTransactionDate(),
+					tx.getCategory(),
+					tx.getAmount(),
+					tx.getAmount().compareTo(avg.multiply(BigDecimal.valueOf(3))) > 0 ? "high" : "medium",
+					"Expense is much higher than your usual " + tx.getCategory() + " pattern.",
+					"Ei khoroch apnar normal " + tx.getCategory() + " pattern er cheye onek beshi."
+				);
+			})
+			.toList();
 	}
 
 	private String buildPrompt(List<TransactionEntry> transactions, LocalDate fromDate, LocalDate toDate) {

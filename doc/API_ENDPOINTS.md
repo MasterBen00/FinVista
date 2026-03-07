@@ -29,7 +29,7 @@ Standard error format (`application/problem+json`):
   - use this before first unsafe request if token cookie is missing
 
 - `POST /api/auth/register`
-  - body: `{ fullName, email, password }`
+  - body: `{ fullName, email, password, referralCode? }`
   - validations:
     - `fullName`: 2..120 chars
     - `email`: valid email
@@ -37,7 +37,7 @@ Standard error format (`application/problem+json`):
   - returns: `AuthResponse`
 
 - `POST /api/auth/login`
-  - body: `{ email, password }`
+  - body: `{ email, password, rememberMe? }`
   - returns: `AuthResponse`
 
 - `POST /api/auth/refresh`
@@ -46,7 +46,8 @@ Standard error format (`application/problem+json`):
   - returns: `AuthResponse`
   - security behavior:
     - refresh token rotation is enforced
-    - reuse of an already-rotated refresh token triggers `REFRESH_TOKEN_REUSED` and revokes active sessions for that user
+    - stale rotated token can return `STALE_REFRESH_TOKEN` (safe race condition handling)
+    - replay/reuse abuse triggers `REFRESH_TOKEN_REUSED` and revokes active sessions for that user
 
 - `POST /api/auth/password-reset/request`
   - body: `{ email }`
@@ -59,6 +60,28 @@ Standard error format (`application/problem+json`):
 
 - `GET /actuator/health`
   - returns service health
+
+- `GET /actuator/info`
+  - public metadata endpoint
+
+- `GET /v3/api-docs`
+- `GET /v3/api-docs.yaml`
+- `GET /swagger-ui.html`
+- `GET /swagger-ui/**`
+  - OpenAPI + Swagger UI docs endpoints
+  - access behavior:
+    - public if `app.security.public-api-docs=true`
+    - otherwise requires authenticated `ADMIN`
+
+- `GET /actuator/prometheus`
+  - Prometheus scrape endpoint
+  - access behavior:
+    - public if `app.security.public-prometheus=true`
+    - otherwise requires authenticated `ADMIN`
+
+- `GET /actuator/metrics`
+  - metric names and values endpoint
+  - requires authentication
 
 Auth rate limit (IP + path bucket):
 
@@ -84,12 +107,67 @@ Auth rate limit (IP + path bucket):
 - `GET /api/auth/me`
   - returns current `UserProfileResponse`
 
+- `GET /api/auth/sessions`
+  - returns current user device/session list (refresh-session based)
+  - includes:
+    - `id`, `createdAt`, `lastUsedAt`, `expiresAt`, `revokedAt`
+    - `rememberMe`, `ipAddress`, `userAgent`, `current`
+
+- `POST /api/auth/sessions/{id}/revoke`
+  - revokes selected session for current user
+  - returns `204`
+
 - `PUT /api/profile`
   - body: `{ fullName, defaultCurrency, language }`
   - validations:
     - `defaultCurrency`: 3 uppercase letters (`^[A-Z]{3}$`)
     - `language`: `en` or `bn`
   - returns updated `UserProfileResponse`
+
+- `GET /api/profile/export`
+  - returns JSON export of current user data snapshot
+
+- `DELETE /api/profile`
+  - soft-deletes current user account
+  - clears auth cookies and revokes active refresh sessions
+
+### Onboarding
+
+- `GET /api/onboarding/status`
+  - returns onboarding progress:
+    - `completed`
+    - `hasTransactions`
+    - `hasBudgets`
+    - `hasCustomCategories`
+    - `sampleDataAvailable`
+
+- `POST /api/onboarding/complete`
+  - body:
+    - `fullName?`
+    - `defaultCurrency?`
+    - `language?`
+    - `seedSampleData` (boolean)
+    - `budgets[]`:
+      - `category`
+      - `type`
+      - `amount`
+      - `alertThresholdPercent?`
+  - marks onboarding completed and optionally seeds sample data and starter budgets
+
+- `POST /api/onboarding/sample-data`
+  - quick-start endpoint to seed sample transactions and complete onboarding
+
+### Referrals
+
+- `GET /api/referrals/me`
+  - returns:
+    - `referralCode`
+    - `referralLink`
+    - `successfulReferrals`
+
+- `POST /api/referrals/claim`
+  - body: `{ referralCode }`
+  - links current user to a referrer (one-time)
 
 ### Dashboard
 
@@ -100,6 +178,54 @@ Auth rate limit (IP + path bucket):
     - `recentTransactions`
     - `categoryBreakdown`
     - `monthlyTrend`
+
+### Engagement and Retention
+
+- `GET /api/engagement/weekly-summary?days=7`
+  - returns rolling summary window:
+    - `fromDate`, `toDate`
+    - `summaryCurrency`
+    - `income`, `expense`, `net`, `savingsRate`
+    - `transactionCount`
+    - `topExpenseCategory`
+    - localized coaching tip (`tipEn`, `tipBn`)
+
+- `GET /api/engagement/habit-status`
+  - returns streak status:
+    - `currentStreakDays`
+    - `longestStreakDays`
+    - `todayLogged`
+    - `badgeKey`
+    - localized motivation (`messageEn`, `messageBn`)
+
+- `GET /api/engagement/retention-status`
+  - returns consistency/risk snapshot:
+    - `lastTransactionDate`
+    - `daysSinceLastTransaction`
+    - `risk` (`low|medium|high`)
+    - localized message (`messageEn`, `messageBn`)
+
+- `GET /api/engagement/trust-signals`
+  - returns privacy/security confidence data:
+    - `jwtCookiesHttpOnly`
+    - `refreshSessionTracking`
+    - `accountSoftDeleteEnabled`
+    - `activeSessionCount`
+    - localized trust copy
+
+- `GET /api/engagement/bangladesh-nudge`
+  - returns context-aware local finance nudge
+  - localized title/text (`titleEn`, `titleBn`, `textEn`, `textBn`)
+
+- `GET /api/engagement/preferences`
+  - returns reminder preferences:
+    - `timezone`
+    - `weeklySummaryEmailEnabled`
+    - `nudgeOptIn`
+
+- `PUT /api/engagement/preferences`
+  - body: `{ timezone, weeklySummaryEmailEnabled, nudgeOptIn }`
+  - updates engagement reminder preferences
 
 ### Transactions
 
@@ -137,6 +263,16 @@ Auth rate limit (IP + path bucket):
 - `DELETE /api/transactions/{id}`
   - returns `204`
 
+- `POST /api/transactions/receipts`
+  - multipart form-data:
+    - `file`: `jpg|png|webp|pdf`
+  - stores receipt file and returns:
+    - `{ fileName, url, contentType, size }`
+  - use returned `url` as `receiptUrl` in transaction create/update payload
+
+- `GET /api/transactions/receipts/{fileName}`
+  - returns stored receipt file bytes (authenticated)
+
 ### Categories
 
 - `GET /api/categories?type=EXPENSE`
@@ -163,6 +299,7 @@ Auth rate limit (IP + path bucket):
 - `GET /api/reports/summary`
   - query params:
     - `fromDate`, `toDate` OR `month`, `year`
+    - `transactionLimit` (optional, default `100`, min `20`, max `300`)
   - returns `ReportSummaryResponse`:
     - `fromDate`, `toDate`, `summaryCurrency`
     - `totalIncome`, `totalExpense`, `netAmount`, `savingsRate`
@@ -182,6 +319,32 @@ Auth rate limit (IP + path bucket):
   - same filters as summary
   - returns downloadable PDF bytes
   - `PRO` only
+
+- `GET /api/reports/templates`
+  - returns report templates:
+    - `key`, `title`, `description`, `proOnly`
+
+- `GET /api/reports/freelancer/summary?year=2026`
+  - `PRO` only
+  - returns yearly freelancer income summary + estimated tax reserve
+
+- `GET /api/reports/schedules`
+  - returns scheduled email report jobs for current user
+
+- `POST /api/reports/schedules`
+  - `PRO` only
+  - body:
+    - `templateKey` (`monthly_overview|spending_deep_dive|freelancer_tax`)
+    - `frequency` (`DAILY|WEEKLY|MONTHLY`)
+    - `timezone` (IANA, e.g. `Asia/Dhaka`)
+    - `emailTo`
+  - creates scheduled report email job
+
+- `PUT /api/reports/schedules/{id}/active?active=true|false`
+  - toggles schedule active state
+
+- `DELETE /api/reports/schedules/{id}`
+  - deletes schedule
 
 ### AI Insights
 
@@ -214,6 +377,26 @@ Auth rate limit (IP + path bucket):
     - `windowSeconds`
     - `dailyLimit`
 
+- `GET /api/insights/actions`
+  - returns actionable tasks derived from current spending behavior
+  - each item:
+    - `title`, `textEn`, `textBn`, `priority`, `route`
+
+- `GET /api/insights/forecast?days=30`
+  - returns cashflow projection:
+    - `daysProjected`
+    - `currentBalance`
+    - `projectedBalance`
+    - `projectedIncome`
+    - `projectedExpense`
+    - `riskLevel`
+    - `notes[]`
+
+- `GET /api/insights/anomalies`
+  - returns possible abnormal expense transactions:
+    - `transactionId`, `transactionDate`, `category`, `amount`, `severity`
+    - `reasonEn`, `reasonBn`
+
 ### Currency Sync Observability
 
 - `GET /api/system/currency-sync/status`
@@ -233,6 +416,10 @@ Auth rate limit (IP + path bucket):
 
 - `GET /api/billing/plan`
   - returns current user profile with plan (`FREE` or `PRO`)
+
+- `GET /api/plan/policy`
+  - returns effective plan-policy feature limits for current authenticated user
+  - includes booleans and limits used by frontend feature gates
 
 - `POST /api/billing/checkout-session`
   - body: `{ plan: "PRO" }`
@@ -400,13 +587,37 @@ Auth rate limit (IP + path bucket):
 
 - `POST /api/notifications/email/send`
   - body: `NotificationEmailStubRequest`
-  - sends manual email via configured provider
+  - sends manual email via configured provider with delivery tracking
   - returns `204`
 
-- `POST /api/notifications/email-stub`
-  - body: `NotificationEmailStubRequest`
-  - compatibility alias of `/api/notifications/email/send`
-  - returns `204`
+### Support Tickets
+
+- `POST /api/support/tickets`
+  - body:
+    - `subject` (required, max 140)
+    - `category` (required, max 40)
+    - `message` (required, 10..5000)
+    - `priority` (`LOW|MEDIUM|HIGH`)
+  - creates support/feedback ticket for current user
+
+- `GET /api/support/tickets`
+  - returns current user ticket list ordered by latest first
+  - includes:
+    - `publicReply`
+    - `assignedAdminEmail`
+    - `tags[]`
+    - `messages[]` (thread timeline)
+    - `firstResponseAt`
+    - `slaDueAt`
+    - `satisfactionRating`
+
+- `POST /api/support/tickets/{id}/messages`
+  - body: `{ message }`
+  - adds user reply in ticket thread
+
+- `POST /api/support/tickets/{id}/satisfaction`
+  - body: `{ rating: 1..5, note? }`
+  - submits user satisfaction score after resolution
 
 ### Email Webhook
 
@@ -424,10 +635,67 @@ Auth rate limit (IP + path bucket):
 - `GET /api/admin/users?search=&page=0&size=10`
   - requires authenticated user with `ADMIN` role
   - returns paged user list for admin management
+  - includes role and suspension state per user
+
+- `GET /api/admin/users/{id}`
+  - requires authenticated user with `ADMIN` role
+  - returns detailed user lifecycle profile:
+    - role, plan, suspension state/reason
+    - engagement preferences
+    - transaction/session activity counters
+
+- `GET /api/admin/users/{id}/overview?purpose=...`
+  - requires authenticated user with `ADMIN` role
+  - `purpose` is required (minimum 10 chars) for privacy/compliance traceability
+  - returns privacy-safe User 360 snapshot:
+    - masked email + core profile fields
+    - transaction/session/support counters
+    - recent user-targeted audit timeline
+  - automatically writes admin audit entry: `ADMIN_USER_360_VIEWED`
+
+- `POST /api/admin/users/{id}/suspend`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ reason }`
+  - suspends target user and revokes active sessions
+
+- `POST /api/admin/users/{id}/reactivate`
+  - requires authenticated user with `ADMIN` role
+  - removes suspension and allows login again
+
+- `POST /api/admin/users/{id}/revoke-sessions`
+  - requires authenticated user with `ADMIN` role
+  - revokes all active refresh sessions for target user
+
+- `PUT /api/admin/users/{id}/role`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ role: "USER" | "ADMIN" }`
+  - updates target user role
+
+- `PUT /api/admin/users/{id}/plan`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ plan: "FREE" | "PRO" }`
+  - updates target user base plan directly
 
 - `GET /api/admin/audit-logs?page=0&size=10`
   - requires authenticated user with `ADMIN` role
   - returns paged audit log feed
+  - optional filters:
+    - `status` (`SUCCESS|FAILED`)
+    - `action`
+    - `actorEmail`
+    - `search`
+    - `fromDate`, `toDate`
+
+- `GET /api/admin/audit-logs/export.csv`
+  - requires authenticated user with `ADMIN` role
+  - exports audit logs as CSV download
+  - supports same filters as `GET /api/admin/audit-logs`
+
+- `GET /api/admin/user-360-access-logs?actorEmail=&page=0&size=20`
+  - requires authenticated user with `ADMIN` role
+  - returns paged audit log feed for User 360 access events (`ADMIN_USER_360_VIEWED`)
+  - optional filter:
+    - `actorEmail`
 
 - `GET /api/admin/email-deliveries?page=0&size=10`
   - requires authenticated user with `ADMIN` role
@@ -436,6 +704,24 @@ Auth rate limit (IP + path bucket):
 - `GET /api/admin/runtime-config`
   - requires authenticated user with `ADMIN` role
   - returns runtime config snapshot (billing, mail, rate-limit settings)
+
+- `GET /api/admin/support-tickets?status=OPEN&page=0&size=20`
+  - requires authenticated user with `ADMIN` role
+  - returns paged support inbox for operations team
+  - optional filters:
+    - `priority`
+    - `assignedEmail`
+    - `search`
+
+- `PUT /api/admin/support-tickets/{id}`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ status, priority?, assignedAdminEmail?, tags?, publicReply?, internalNote? }`
+  - updates lifecycle, SLA context, assignment, public reply, and internal notes
+
+- `POST /api/admin/support-tickets/{id}/messages`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ message, internal? }`
+  - adds admin reply to support thread (`internal=true` is admin-only)
 
 - `GET /api/admin/plan-policy?email=user@example.com`
   - requires authenticated user with `ADMIN` role
@@ -451,16 +737,51 @@ Auth rate limit (IP + path bucket):
 - `GET /api/system/ops/retention-status`
   - returns retention windows and configured backup policy summary
 
+- `POST /api/system/ops/client-errors`
+  - records frontend runtime error event for ops audit/debug
+  - body: `{ message, stack?, url?, userAgent?, level? }`
+
+- `POST /api/system/ops/alerts/test`
+  - requires authenticated user with `ADMIN` role
+  - sends test alert through configured ops channels (email/slack)
+
+- `GET /api/system/ops/readiness`
+  - requires authenticated user with `ADMIN` role
+  - returns runtime readiness snapshot:
+    - `environment`, `release`
+    - `alertsEnabled`
+    - `adminEmailsConfigured`
+    - `slackWebhookConfigured`
+    - `authRefreshFailuresLastHour`
+    - `authRefreshSuccessLastHour`
+
+### Product Analytics
+
+- `POST /api/system/analytics/events`
+  - records product usage events from authenticated frontend sessions
+  - body:
+    - `eventName` (required, max 80)
+    - `pagePath` (optional)
+    - `sessionId` (optional)
+    - `properties` (optional object, safely truncated server-side)
+
+- `GET /api/admin/analytics/overview?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD`
+  - requires authenticated user with `ADMIN` role
+  - returns:
+    - funnel stage counts (distinct users per stage)
+    - conversion percentage from previous stage
+    - top events list in date range
+
 ### CSV Import + Templates
 
 - `POST /api/import/csv`
   - multipart form-data:
-    - `type`: `GENERIC | BKASH | NAGAD` (optional, default `GENERIC`)
+    - `type`: `GENERIC | BKASH` (optional, default `GENERIC`)
     - `file`: CSV file (required)
   - returns `CsvImportResponse` (`imported`, `skipped`, `errors`)
 
 - `GET /api/import/templates/csv?type=GENERIC`
-  - `type`: `GENERIC | BKASH | NAGAD`
+  - `type`: `GENERIC | BKASH`
   - returns downloadable template CSV
 
 ## Main Config Keys
@@ -468,10 +789,18 @@ Auth rate limit (IP + path bucket):
 - Security/JWT:
   - `app.security.allowed-origins`
   - `app.security.allowed-origin-patterns`
+  - `app.security.csp-policy`
+  - `app.security.permissions-policy`
+  - `app.security.public-api-docs`
   - `app.security.jwt.access-token-minutes`
   - `app.security.jwt.refresh-token-days`
   - `app.security.jwt.secret`
   - `app.security.jwt.cookie-secure`
+  - response security headers via `SecurityConfig`:
+    - Content-Security-Policy
+    - frame deny
+    - strict referrer policy
+    - permissions policy
 
 - Billing:
   - `app.billing.provider`
@@ -499,7 +828,7 @@ Auth rate limit (IP + path bucket):
   - `app.mail.webhook-secret`
   - `app.mail.from`
   - `app.mail.retries`
-  - `app.mail.retry.backoff-ms`
+  - `app.mail.retry-backoff-ms`
   - `app.mail.reset-link-base`
   - `app.mail.resend.base-url`
   - `app.mail.resend.api-key`
@@ -520,6 +849,20 @@ Auth rate limit (IP + path bucket):
   - `app.ops.email-delivery-retention-days`
   - `app.ops.password-reset-retention-days`
   - `app.ops.backup-policy`
+  - `app.ops.environment`
+  - `app.ops.release`
+  - `app.ops.alerts.enabled`
+  - `app.ops.alerts.admin-emails`
+  - `app.ops.alerts.slack-webhook-url`
+
+- Engagement:
+  - `app.engagement.inactivity-cron`
+  - `app.engagement.weekly-summary-cron`
+
+- Monitoring:
+  - `management.endpoints.web.exposure.include`
+  - `management.endpoint.health.show-details`
+  - `management.metrics.tags.application`
 
 - Currency:
   - `app.currency.enabled`
@@ -528,3 +871,47 @@ Auth rate limit (IP + path bucket):
   - `app.currency.base-currency`
   - `app.currency.sync-cron`
   - `app.currency.timeout-seconds`
+
+- Storage:
+  - `app.storage.receipts-dir`
+  - `app.storage.max-receipt-file-size-bytes`
+  - `app.storage.allowed-receipt-content-types`
+
+## Recent Additions (2026-03-07)
+
+- `POST /api/auth/login`
+  - request supports optional `rememberMe: boolean`
+
+- `GET /api/notifications/unread`
+  - returns latest unread notifications for current user
+
+- `GET /api/notifications/push-subscriptions`
+  - list active browser push subscription records
+
+- `POST /api/notifications/push-subscriptions`
+  - register/update subscription
+  - request:
+    - `endpoint: string`
+    - `p256dh: string`
+    - `auth: string`
+
+- `DELETE /api/notifications/push-subscriptions`
+  - deactivate subscription by endpoint
+  - request:
+    - `endpoint: string`
+
+- `GET /api/budgets/recommendations`
+  - returns recommended budget amounts from recent expense history
+
+- `GET /api/referrals/me`
+  - response includes:
+    - `rewardCredits: number`
+    - `eligiblePendingRewards: number`
+
+- `POST /api/referrals/claim`
+  - response includes:
+    - `rewardCredits: number`
+    - `eligiblePendingRewards: number`
+
+- `POST /api/transactions`, `PUT /api/transactions/{id}`, `GET /api/transactions*`
+  - transaction payload/response supports optional `receiptUrl`

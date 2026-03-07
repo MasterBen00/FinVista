@@ -7,9 +7,10 @@ Frontend base (local): `http://localhost:3000`
 - `auth` middleware:
   - used on protected pages
   - if not authenticated, redirects to `/login`
+  - if authenticated but onboarding is incomplete, redirects to `/onboarding`
 - `guest` middleware:
   - used on auth pages (`/login`, `/register`, `/forgot-password`, `/reset-password`)
-  - if authenticated, redirects to `/dashboard`
+  - if authenticated, redirects to `/dashboard` (or `/onboarding` when setup not completed)
 
 ## Main Pages
 
@@ -18,6 +19,12 @@ Frontend base (local): `http://localhost:3000`
   - Link to forgot password flow
 - `/register`
   - Registration form with client-side validation
+  - Optional referral code input (auto-prefill from `?ref=...`)
+- `/onboarding` (protected)
+  - First-run setup wizard
+  - Profile defaults + starter budgets + sample data mode
+  - Completes onboarding state for full app access
+  - Can be re-run later via `/onboarding?rerun=1`
 - `/forgot-password`
   - Request password reset email
 - `/reset-password`
@@ -28,15 +35,24 @@ Frontend base (local): `http://localhost:3000`
   - Category pie + trend line charts
   - Quick add transaction modal
   - AI insights (manual load button)
-  - AI provider health badge
+  - AI provider health badge and quotas
+  - AI actionable task cards
+  - AI forecast summary
+  - AI anomaly list
   - Pro gate + checkout-based upgrade CTA when insights are locked
 - `/pricing`
   - Public FREE vs PRO comparison page
   - Shows monthly price and plan highlights
   - Supports upgrade CTA for authenticated users
+- `/api-docs` (public)
+  - Redoc-style interactive API reference page
+  - Reads spec from backend `/v3/api-docs.yaml`
+  - Includes quick link to raw OpenAPI document
+  - In production, content visibility depends on backend docs access policy (`PUBLIC_API_DOCS`)
 - `/transactions` (protected)
   - List + filters + pagination
   - Create/update/delete transaction form
+  - Receipt file upload and secure receipt link preview
   - Transfer fields (`accountId`, `toAccountId`) for `TRANSFER`
 - `/categories` (protected)
   - Manage custom categories
@@ -66,36 +82,59 @@ Frontend base (local): `http://localhost:3000`
   - Mark as read
   - Email preferences toggles by event type
   - Manual email send action
+  - Browser notification permission action
+  - Offline queue count + manual queue flush action
 - `/import` (protected)
-  - Upload CSV imports (`GENERIC`, `BKASH`, `NAGAD`)
+  - Upload CSV imports (`GENERIC`, `BKASH`)
   - Download CSV templates
 - `/reports` (protected)
   - Summary generation
   - CSV/PDF export
   - Chart visualizations (category + income/expense)
   - Explicit summary currency label
+  - Report templates selector
+  - Freelancer tax summary panel (Pro)
+  - Scheduled report email management (Pro)
   - Pro gate for custom range and exports
 - `/admin` (protected)
   - Admin dashboard for business operations
   - Requires authenticated user with `ADMIN` role
   - Overview KPIs, users, audit logs, email delivery logs, runtime config
+  - Audit log CSV export action
+  - Support inbox section with:
+    - status/priority/search/assignee filters
+    - assignment + tags editing
+    - public reply + internal note editing
+    - SLA visibility
   - Plan policy override section for per-user controls
 - `/profile` (protected)
   - Update profile fields and default currency dropdown
   - Language selection (`en`, `bn`)
   - Shows current plan (`FREE`/`PRO`)
+  - Referral code/link card with copy action
+  - Action button to run onboarding again
+  - Data export button (downloads JSON snapshot)
+  - Account deletion flow (confirmation modal)
   - Upgrade CTA
   - Link to dev/system debug page
+- `/privacy` (public)
+  - Privacy policy page
+- `/terms` (public)
+  - Terms of service page
+- `/support` (protected)
+  - In-app support ticket form (subject/category/priority/message)
+  - User ticket history with status, SLA, assignment, tags, and support reply
 - `/dev/system` (protected, hidden operational page)
   - AI status card
   - AI failover chain and plan quota details
   - Currency sync status card
   - Retention and backup policy status card
-  - Admin plan override panel (requires admin key)
+  - Admin plan override panel (requires authenticated `ADMIN` role)
 
 ## Shared UI Behavior
 
 - Top navigation is in `app/layouts/default.vue`
+- During incomplete onboarding, navigation is intentionally reduced to onboarding/profile essentials
 - Navigation dropdown groups use controlled open/close state
   - outside click closes open menus
   - opening one group closes others
@@ -108,4 +147,7 @@ Frontend base (local): `http://localhost:3000`
 - API composable auto-handles CSRF:
   - fetches `/api/auth/csrf` when needed
   - sends `X-XSRF-TOKEN` for unsafe requests
+- API composable offline behavior:
+  - when offline, unsafe requests are queued locally
+  - queued writes auto-sync on reconnect via PWA client plugin
 - Auth state uses Pinia store with persisted state plugin

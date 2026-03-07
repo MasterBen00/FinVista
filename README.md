@@ -82,10 +82,18 @@ See [`doc/README.md`](./doc/README.md) for full docs index.
 Key docs:
 
 - [`doc/API_ENDPOINTS.md`](./doc/API_ENDPOINTS.md)
+- [`doc/API_DOCS_TOOLING.md`](./doc/API_DOCS_TOOLING.md)
 - [`doc/FEATURES_IMPLEMENTED.md`](./doc/FEATURES_IMPLEMENTED.md)
 - [`doc/USER_FEATURE_GUIDE.md`](./doc/USER_FEATURE_GUIDE.md)
 - [`doc/SECURITY_AUTH.md`](./doc/SECURITY_AUTH.md)
+- [`doc/HOSTINGER_PROD_DEPLOY.md`](./doc/HOSTINGER_PROD_DEPLOY.md)
 
 ## Current Status
 
 MVP + Phase 2 major modules are implemented (auth, transactions, categories, dashboard, reports, AI insights, plans, households, budgets, recurring, goals, notifications, CSV import, admin ops).
+
+## Production Deployment Notes
+
+- Backend production env template: [`finvista-backend/.env.example`](./finvista-backend/.env.example)
+- Frontend production env template: [`finvista-frontend/.env.example`](./finvista-frontend/.env.example)
+- Hostinger production checklist: [`doc/HOSTINGER_PROD_DEPLOY.md`](./doc/HOSTINGER_PROD_DEPLOY.md)

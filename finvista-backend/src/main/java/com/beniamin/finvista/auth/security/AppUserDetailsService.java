@@ -14,7 +14,7 @@ public class AppUserDetailsService implements UserDetailsService {
 
 	@Override
 	public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-		return appUserRepository.findByEmailIgnoreCase(username)
+		return appUserRepository.findByEmailIgnoreCaseAndDeletedAtIsNullAndSuspendedFalse(username)
 			.map(UserPrincipal::from)
 			.orElseThrow(() -> new UsernameNotFoundException("User not found"));
 	}

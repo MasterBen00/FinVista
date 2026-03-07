@@ -4,6 +4,7 @@ import com.beniamin.finvista.account.AccountService;
 import com.beniamin.finvista.account.AccountWallet;
 import com.beniamin.finvista.auth.security.UserPrincipal;
 import com.beniamin.finvista.common.ApiException;
+import com.beniamin.finvista.common.SummaryCacheInvalidationService;
 import com.beniamin.finvista.transaction.dto.CreateTransactionRequest;
 import com.beniamin.finvista.transaction.dto.TransactionPageResponse;
 import com.beniamin.finvista.transaction.dto.TransactionResponse;
@@ -31,6 +32,7 @@ public class TransactionService {
 	private final AppUserRepository appUserRepository;
 	private final TransactionMapper transactionMapper;
 	private final AccountService accountService;
+	private final SummaryCacheInvalidationService summaryCacheInvalidationService;
 
 	@Transactional(readOnly = true)
 	public TransactionPageResponse list(
@@ -107,7 +109,9 @@ public class TransactionService {
 		entry.setToAccountWallet(resolved.toAccount());
 		entry.setFromAccount(resolved.fromName());
 		entry.setToAccount(resolved.toName());
-		return transactionMapper.toResponse(transactionRepository.save(entry));
+		TransactionResponse response = transactionMapper.toResponse(transactionRepository.save(entry));
+		summaryCacheInvalidationService.evictForUser(user.getId());
+		return response;
 	}
 
 	@Transactional
@@ -126,13 +130,21 @@ public class TransactionService {
 		entry.setToAccountWallet(resolved.toAccount());
 		entry.setFromAccount(resolved.fromName());
 		entry.setToAccount(resolved.toName());
-		return transactionMapper.toResponse(transactionRepository.save(entry));
+		TransactionResponse response = transactionMapper.toResponse(transactionRepository.save(entry));
+		summaryCacheInvalidationService.evictForUser(entry.getUser().getId());
+		return response;
 	}
 
 	@Transactional
 	public void delete(Authentication authentication, UUID id) {
 		TransactionEntry entry = findOwnedTransaction(authentication, id);
 		transactionRepository.delete(entry);
+		summaryCacheInvalidationService.evictForUser(entry.getUser().getId());
+	}
+
+	@Transactional(readOnly = true)
+	public void requireAuthenticated(Authentication authentication) {
+		requirePrincipal(authentication);
 	}
 
 	private void validateFilters(Integer month, Integer year, int page, int size) {

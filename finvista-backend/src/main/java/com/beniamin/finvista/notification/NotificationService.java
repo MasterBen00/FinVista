@@ -7,6 +7,8 @@ import com.beniamin.finvista.email.EmailTemplateService;
 import com.beniamin.finvista.email.dto.EmailSendRequest;
 import com.beniamin.finvista.notification.dto.NotificationPreferenceResponse;
 import com.beniamin.finvista.notification.dto.NotificationResponse;
+import com.beniamin.finvista.notification.dto.PushSubscriptionRequest;
+import com.beniamin.finvista.notification.dto.PushSubscriptionResponse;
 import com.beniamin.finvista.notification.dto.UpdateNotificationPreferenceRequest;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
@@ -24,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationService {
 	private final AppNotificationRepository appNotificationRepository;
 	private final NotificationPreferenceRepository notificationPreferenceRepository;
+	private final NotificationPushSubscriptionRepository notificationPushSubscriptionRepository;
 	private final AppUserRepository appUserRepository;
 	private final EmailService emailService;
 	private final EmailTemplateService emailTemplateService;
@@ -36,6 +39,14 @@ public class NotificationService {
 			.filter(item -> type == null || item.getType() == type)
 			.filter(item -> unreadOnly == null || !unreadOnly || item.getReadAt() == null)
 			.map(this::toResponse)
+			.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public List<NotificationResponse> unread(Authentication authentication) {
+		return myNotifications(authentication, null, true)
+			.stream()
+			.limit(20)
 			.toList();
 	}
 
@@ -112,6 +123,42 @@ public class NotificationService {
 		return toResponse(notificationPreferenceRepository.save(item));
 	}
 
+	@Transactional(readOnly = true)
+	public List<PushSubscriptionResponse> pushSubscriptions(Authentication authentication) {
+		UUID userId = userId(authentication);
+		return notificationPushSubscriptionRepository.findByUser_IdAndActiveTrueOrderByCreatedAtDesc(userId)
+			.stream()
+			.map(this::toResponse)
+			.toList();
+	}
+
+	@Transactional
+	public PushSubscriptionResponse subscribePush(Authentication authentication, PushSubscriptionRequest request, String userAgent) {
+		AppUser user = user(authentication);
+		String endpoint = request.endpoint().trim();
+		NotificationPushSubscription item = notificationPushSubscriptionRepository.findByUser_IdAndEndpoint(user.getId(), endpoint)
+			.orElseGet(() -> {
+				NotificationPushSubscription created = new NotificationPushSubscription();
+				created.setUser(user);
+				created.setEndpoint(endpoint);
+				return created;
+			});
+		item.setP256dhKey(request.p256dh().trim());
+		item.setAuthKey(request.auth().trim());
+		item.setUserAgent(trimOrNull(userAgent));
+		item.setActive(true);
+		return toResponse(notificationPushSubscriptionRepository.save(item));
+	}
+
+	@Transactional
+	public void unsubscribePush(Authentication authentication, String endpoint) {
+		UUID userId = userId(authentication);
+		notificationPushSubscriptionRepository.findByUser_IdAndEndpoint(userId, endpoint.trim()).ifPresent(item -> {
+			item.setActive(false);
+			notificationPushSubscriptionRepository.save(item);
+		});
+	}
+
 	private NotificationPreference preferenceFor(AppUser user) {
 		return notificationPreferenceRepository.findByUser_Id(user.getId()).orElseGet(() -> {
 			NotificationPreference created = new NotificationPreference();
@@ -151,6 +198,24 @@ public class NotificationService {
 			item.getReadAt(),
 			item.getCreatedAt()
 		);
+	}
+
+	private PushSubscriptionResponse toResponse(NotificationPushSubscription item) {
+		return new PushSubscriptionResponse(
+			item.getId(),
+			item.getEndpoint(),
+			item.isActive(),
+			item.getCreatedAt(),
+			item.getUpdatedAt()
+		);
+	}
+
+	private String trimOrNull(String value) {
+		if (value == null) {
+			return null;
+		}
+		String trimmed = value.trim();
+		return trimmed.isBlank() ? null : trimmed;
 	}
 
 	private UUID userId(Authentication authentication) {

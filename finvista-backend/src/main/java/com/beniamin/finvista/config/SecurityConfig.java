@@ -23,6 +23,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -36,14 +37,37 @@ public class SecurityConfig {
 		HttpSecurity http,
 		JwtAuthenticationFilter jwtAuthenticationFilter,
 		AuthRateLimitFilter authRateLimitFilter,
-		CookieCsrfTokenRepository csrfTokenRepository
+		CookieCsrfTokenRepository csrfTokenRepository,
+		SecurityProperties securityProperties
 	) throws Exception {
+		String configuredCsp = securityProperties.cspPolicy();
+		final String cspPolicy = (configuredCsp == null || configuredCsp.isBlank())
+			? "default-src 'self'; " +
+				"script-src 'self'; " +
+				"style-src 'self' 'unsafe-inline'; " +
+				"img-src 'self' data: https:; " +
+				"font-src 'self' data:; " +
+				"connect-src 'self' https:; " +
+				"frame-ancestors 'none'; " +
+				"base-uri 'self'; " +
+				"form-action 'self'"
+			: configuredCsp;
+		String configuredPermissionsPolicy = securityProperties.permissionsPolicy();
+		final String permissionsPolicy = (configuredPermissionsPolicy == null || configuredPermissionsPolicy.isBlank())
+			? "geolocation=(), microphone=(), camera=(), payment=()"
+			: configuredPermissionsPolicy;
 		http
 			.cors(Customizer.withDefaults())
 			.csrf(csrf -> csrf
 				.csrfTokenRepository(csrfTokenRepository)
 				.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
 				.ignoringRequestMatchers("/api/billing/webhook/**", "/api/email/webhook/**")
+			)
+			.headers(headers -> headers
+				.contentSecurityPolicy(cspConfig -> cspConfig.policyDirectives(cspPolicy))
+				.frameOptions(frame -> frame.deny())
+				.referrerPolicy(policy -> policy.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+				.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", permissionsPolicy))
 			)
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(auth -> auth
@@ -60,6 +84,28 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/billing/pricing").permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+				.requestMatchers(HttpMethod.GET, "/actuator/info").permitAll()
+				.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml", "/swagger-ui.html")
+					.access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+						securityProperties.publicApiDocs()
+							|| (authentication.get() != null
+								&& authentication.get().isAuthenticated()
+								&& authentication.get().getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))
+					))
+				.requestMatchers(HttpMethod.GET, "/v3/api-docs/**", "/swagger-ui/**")
+					.access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+						securityProperties.publicApiDocs()
+							|| (authentication.get() != null
+								&& authentication.get().isAuthenticated()
+								&& authentication.get().getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))
+					))
+				.requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+					.access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+						securityProperties.publicPrometheus()
+							|| (authentication.get() != null
+								&& authentication.get().isAuthenticated()
+								&& authentication.get().getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))
+					))
 				.requestMatchers("/api/admin/**").hasRole("ADMIN")
 				.anyRequest().authenticated()
 			)

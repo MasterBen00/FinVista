@@ -7,6 +7,7 @@ const { t } = useI18n()
 const { currencyItems } = useCurrencies()
 const { upgrade } = useBillingApi()
 const { getMyReferral } = useReferralApi()
+const { exportMyData, deleteMyAccount } = useAuthApi()
 const goToOnboarding = () => navigateTo('/onboarding?rerun=1')
 
 await authStore.fetchMe()
@@ -27,12 +28,15 @@ const upgrading = ref(false)
 const referral = ref<{ referralCode: string; referralLink: string; successfulReferrals: number; rewardCredits: number; eligiblePendingRewards: number } | null>(null)
 const initials = computed(() =>
   (form.fullName || authStore.user?.fullName || 'U')
-    .split('text.text')
+    .split(' ')
     .filter(Boolean)
     .slice(0, 2)
     .map(part => part[0]?.toUpperCase() || '')
     .join('')
 )
+const exportingData = ref(false)
+const deletingAccount = ref(false)
+const confirmDeleteOpen = ref(false)
 
 const submit = async () => {
   saving.value = true
@@ -74,6 +78,40 @@ const loadReferral = async () => {
     referral.value = await getMyReferral()
   } catch {
     referral.value = null
+  }
+}
+
+const onExportData = async () => {
+  exportingData.value = true
+  try {
+    const payload = await exportMyData()
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `finvista-data-export-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.add({ title: 'Data export downloaded' })
+  } catch (error: any) {
+    toast.add({ title: 'Export failed', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    exportingData.value = false
+  }
+}
+
+const onDeleteAccount = async () => {
+  deletingAccount.value = true
+  try {
+    await deleteMyAccount()
+    authStore.setUser(null)
+    toast.add({ title: 'Account deleted' })
+    await navigateTo('/login')
+  } catch (error: any) {
+    toast.add({ title: 'Delete failed', description: error?.message || 'Try again', color: 'error' })
+  } finally {
+    deletingAccount.value = false
+    confirmDeleteOpen.value = false
   }
 }
 
@@ -174,6 +212,8 @@ await loadReferral()
           <div class="pt-2">
             <div class="flex flex-wrap gap-2">
               <UButton size="xs" color="neutral" variant="soft" @click="goToOnboarding">Run onboarding again</UButton>
+              <UButton size="xs" color="neutral" variant="soft" :loading="exportingData" @click="onExportData">Export my data</UButton>
+              <UButton size="xs" color="error" variant="soft" @click="confirmDeleteOpen = true">Delete account</UButton>
               <UButton size="xs" color="neutral" variant="soft" to="/dev/system">Open system debug</UButton>
             </div>
           </div>
@@ -241,5 +281,19 @@ await loadReferral()
         </UCard>
       </div>
     </form>
+
+    <UModal v-model:open="confirmDeleteOpen" title="Delete account">
+      <template #body>
+        <p class="text-sm text-muted">
+          This will disable your account and logout all sessions immediately. This action cannot be undone.
+        </p>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="soft" @click="confirmDeleteOpen = false">Cancel</UButton>
+          <UButton color="error" :loading="deletingAccount" @click="onDeleteAccount">Delete permanently</UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

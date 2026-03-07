@@ -284,3 +284,35 @@ Status: Implemented (phase in progress)
   - referral summary now includes `rewardCredits` and `eligiblePendingRewards`
 - Registration supports referral code input (including auto-prefill from `?ref=...`)
 - Profile page includes referral sharing card
+
+### 6. Privacy, Compliance, and Support Finish
+
+Status: Implemented
+
+- User self-service data export endpoint (`GET /api/profile/export`) and profile action button
+- User self-service account deletion (`DELETE /api/profile`) with session revocation and cookie clear
+- Soft-delete lifecycle on users (`app_user.deleted_at`) to preserve referential integrity
+- Public legal pages added in frontend (`/privacy`, `/terms`)
+- Public support page added (`/support`) and linked in app footer/navigation
+- Admin audit logs CSV export endpoint (`/api/admin/audit-logs/export.csv`)
+- Security headers hardened (CSP, frame deny, strict referrer policy, permissions policy header)
+- Monitoring baseline added through actuator metrics/info/prometheus exposure
+
+### 7. In-App Support Ticket Flow
+
+Status: Implemented
+
+- New authenticated support API for end users:
+  - `POST /api/support/tickets`
+  - `GET /api/support/tickets`
+- New admin support inbox API:
+  - `GET /api/admin/support-tickets`
+  - `PUT /api/admin/support-tickets/{id}`
+- Support ticket lifecycle statuses:
+  - `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`
+- Priority support:
+  - `LOW`, `MEDIUM`, `HIGH`
+- Admin can add internal reply note visible to end user.
+- Audit log events added:
+  - `SUPPORT_TICKET_CREATED`
+  - `SUPPORT_TICKET_UPDATED`

@@ -30,6 +30,14 @@ export const useAuthApi = () => {
       body: payload
     })
 
+  const exportMyData = () =>
+    apiFetch<any>('/api/profile/export')
+
+  const deleteMyAccount = () =>
+    apiFetch<{ message: string }>('/api/profile', {
+      method: 'DELETE'
+    })
+
   const requestPasswordReset = (email: string) =>
     apiFetch<{ message: string }>('/api/auth/password-reset/request', {
       method: 'POST',
@@ -42,5 +50,5 @@ export const useAuthApi = () => {
       body: payload
     })
 
-  return { register, login, logout, me, updateProfile, requestPasswordReset, confirmPasswordReset }
+  return { register, login, logout, me, updateProfile, exportMyData, deleteMyAccount, requestPasswordReset, confirmPasswordReset }
 }

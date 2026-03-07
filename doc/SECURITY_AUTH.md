@@ -47,3 +47,19 @@
 - Set `app.security.jwt.cookie-secure=true` behind HTTPS.
 - Keep JWT secret strong and environment-managed.
 - Do not expose tokens in logs.
+
+## Header Hardening
+
+- Backend now sets:
+  - Content-Security-Policy (restrictive default policy)
+  - X-Frame-Options deny
+  - Referrer-Policy no-referrer
+  - Permissions-Policy (`geolocation`, `microphone`, `camera`, `payment` disabled)
+
+## Privacy Rights
+
+- `GET /api/profile/export` provides a user data export snapshot.
+- `DELETE /api/profile` performs account self-delete:
+  - user is soft-deleted
+  - refresh sessions are revoked
+  - auth cookies are cleared

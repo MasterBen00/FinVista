@@ -95,6 +95,8 @@ Frontend base (local): `http://localhost:3000`
   - Admin dashboard for business operations
   - Requires authenticated user with `ADMIN` role
   - Overview KPIs, users, audit logs, email delivery logs, runtime config
+  - Audit log CSV export action
+  - Support inbox section with status filter and ticket update actions
   - Plan policy override section for per-user controls
 - `/profile` (protected)
   - Update profile fields and default currency dropdown
@@ -102,8 +104,17 @@ Frontend base (local): `http://localhost:3000`
   - Shows current plan (`FREE`/`PRO`)
   - Referral code/link card with copy action
   - Action button to run onboarding again
+  - Data export button (downloads JSON snapshot)
+  - Account deletion flow (confirmation modal)
   - Upgrade CTA
   - Link to dev/system debug page
+- `/privacy` (public)
+  - Privacy policy page
+- `/terms` (public)
+  - Terms of service page
+- `/support` (protected)
+  - In-app support ticket form (subject/category/priority/message)
+  - User ticket history with status and admin notes
 - `/dev/system` (protected, hidden operational page)
   - AI status card
   - AI failover chain and plan quota details

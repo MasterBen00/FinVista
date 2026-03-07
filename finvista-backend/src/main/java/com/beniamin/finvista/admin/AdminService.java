@@ -18,7 +18,9 @@ import com.beniamin.finvista.transaction.TransactionRepository;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
 import com.beniamin.finvista.user.UserPlan;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -48,8 +50,8 @@ public class AdminService {
 
 	@Transactional(readOnly = true)
 	public AdminOverviewResponse overview() {
-		long totalUsers = appUserRepository.count();
-		long proUsers = appUserRepository.countByPlan(UserPlan.PRO);
+		long totalUsers = appUserRepository.countByDeletedAtIsNull();
+		long proUsers = appUserRepository.countByPlanAndDeletedAtIsNull(UserPlan.PRO);
 		long freeUsers = Math.max(0, totalUsers - proUsers);
 		long households = householdRepository.countBy();
 		LocalDate now = LocalDate.now();
@@ -64,9 +66,9 @@ public class AdminService {
 		Page<AppUser> result;
 		String normalizedSearch = search == null ? "" : search.trim();
 		if (normalizedSearch.isBlank()) {
-			result = appUserRepository.findAll(pageable);
+			result = appUserRepository.findByDeletedAtIsNull(pageable);
 		} else {
-			result = appUserRepository.findByEmailContainingIgnoreCaseOrFullNameContainingIgnoreCase(normalizedSearch, normalizedSearch, pageable);
+			result = appUserRepository.searchActive(normalizedSearch, pageable);
 		}
 		return new AdminPageResponse<>(
 			result.getContent().stream().map(this::toUserItem).toList(),
@@ -116,6 +118,25 @@ public class AdminService {
 			recurringCron,
 			currencySyncCron
 		);
+	}
+
+	@Transactional(readOnly = true)
+	public byte[] auditLogsCsv() {
+		List<AuditLog> logs = auditLogRepository.findTop2000ByOrderByCreatedAtDesc();
+		StringBuilder csv = new StringBuilder();
+		csv.append("id,createdAt,actorEmail,action,targetType,targetId,status,message\n");
+		for (AuditLog log : logs) {
+			csv.append(csvCell(log.getId())).append(',')
+				.append(csvCell(log.getCreatedAt())).append(',')
+				.append(csvCell(log.getActorEmail())).append(',')
+				.append(csvCell(log.getAction())).append(',')
+				.append(csvCell(log.getTargetType())).append(',')
+				.append(csvCell(log.getTargetId())).append(',')
+				.append(csvCell(log.getStatus())).append(',')
+				.append(csvCell(log.getMessage()))
+				.append('\n');
+		}
+		return csv.toString().getBytes(StandardCharsets.UTF_8);
 	}
 
 	private int clamp(int size) {
@@ -173,5 +194,13 @@ public class AdminService {
 			item.getLastAttemptAt(),
 			item.getCreatedAt()
 		);
+	}
+
+	private String csvCell(Object value) {
+		if (value == null) {
+			return "\"\"";
+		}
+		String raw = value.toString().replace("\"", "\"\"");
+		return "\"" + raw + "\"";
 	}
 }

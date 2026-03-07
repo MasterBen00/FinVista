@@ -2,15 +2,19 @@ package com.beniamin.finvista.auth;
 
 import com.beniamin.finvista.auth.dto.AuthResponse;
 import com.beniamin.finvista.auth.dto.LoginRequest;
+import com.beniamin.finvista.auth.dto.MyDataExportResponse;
 import com.beniamin.finvista.auth.dto.PasswordResetConfirmRequest;
 import com.beniamin.finvista.auth.dto.PasswordResetRequest;
 import com.beniamin.finvista.auth.dto.RegisterRequest;
 import com.beniamin.finvista.auth.dto.UpdateProfileRequest;
 import com.beniamin.finvista.auth.dto.UserProfileResponse;
+import com.beniamin.finvista.account.AccountWalletRepository;
 import com.beniamin.finvista.auth.password.PasswordResetToken;
 import com.beniamin.finvista.auth.password.PasswordResetTokenRepository;
 import com.beniamin.finvista.auth.security.JwtService;
 import com.beniamin.finvista.auth.security.JwtService.TokenPayload;
+import com.beniamin.finvista.budget.BudgetPlanRepository;
+import com.beniamin.finvista.category.CategoryRepository;
 import com.beniamin.finvista.auth.session.RefreshTokenSession;
 import com.beniamin.finvista.auth.session.RefreshTokenSessionRepository;
 import com.beniamin.finvista.auth.security.UserPrincipal;
@@ -22,6 +26,10 @@ import com.beniamin.finvista.email.EmailTemplateService;
 import com.beniamin.finvista.email.MailProperties;
 import com.beniamin.finvista.email.dto.EmailSendRequest;
 import com.beniamin.finvista.config.SecurityProperties;
+import com.beniamin.finvista.goal.SavingsGoalRepository;
+import com.beniamin.finvista.recurring.RecurringTransactionRepository;
+import com.beniamin.finvista.report.ReportScheduleRepository;
+import com.beniamin.finvista.transaction.TransactionRepository;
 import com.beniamin.finvista.user.AppUser;
 import com.beniamin.finvista.user.AppUserRepository;
 import io.jsonwebtoken.io.Encoders;
@@ -52,6 +60,13 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtService jwtService;
 	private final UserMapper userMapper;
+	private final TransactionRepository transactionRepository;
+	private final CategoryRepository categoryRepository;
+	private final BudgetPlanRepository budgetPlanRepository;
+	private final SavingsGoalRepository savingsGoalRepository;
+	private final RecurringTransactionRepository recurringTransactionRepository;
+	private final AccountWalletRepository accountWalletRepository;
+	private final ReportScheduleRepository reportScheduleRepository;
 	private final EmailService emailService;
 	private final EmailTemplateService emailTemplateService;
 	private final MailProperties mailProperties;
@@ -62,7 +77,7 @@ public class AuthService {
 	@Transactional
 	public AuthSession register(RegisterRequest request) {
 		String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
-		if (appUserRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+		if (appUserRepository.existsByEmailIgnoreCaseAndDeletedAtIsNull(normalizedEmail)) {
 			throw new ApiException(HttpStatus.CONFLICT, "EMAIL_TAKEN", "Email is already registered");
 		}
 
@@ -80,7 +95,7 @@ public class AuthService {
 
 	@Transactional
 	public AuthSession login(LoginRequest request) {
-		AppUser user = appUserRepository.findByEmailIgnoreCase(request.email().trim())
+		AppUser user = appUserRepository.findByEmailIgnoreCaseAndDeletedAtIsNull(request.email().trim())
 			.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password"));
 		if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password");
@@ -149,6 +164,145 @@ public class AuthService {
 		return userMapper.toProfileResponse(user);
 	}
 
+	@Transactional(readOnly = true)
+	public MyDataExportResponse exportMyData(Authentication authentication) {
+		AppUser user = resolveAuthenticatedUser(authentication);
+		return new MyDataExportResponse(
+			Instant.now(),
+			new MyDataExportResponse.Profile(
+				user.getId(),
+				user.getEmail(),
+				user.getFullName(),
+				user.getDefaultCurrency(),
+				user.getLanguage(),
+				user.getPlan().name(),
+				user.getRole().name(),
+				user.getCreatedAt()
+			),
+			transactionRepository.findByUserIdOrderByTransactionDateDescCreatedAtDesc(user.getId()).stream()
+				.limit(2_000)
+				.map(item -> new MyDataExportResponse.TransactionItem(
+					item.getId(),
+					item.getType().name(),
+					item.getAmount(),
+					item.getCurrency(),
+					item.getCategory(),
+					item.getDescription(),
+					item.getNotes(),
+					item.getFromAccount(),
+					item.getToAccount(),
+					item.getTransactionDate(),
+					item.getCreatedAt()
+				))
+				.toList(),
+			categoryRepository.findByUserIdOrUserIsNullOrderByTypeAscNameAsc(user.getId()).stream()
+				.filter(item -> item.getUser() != null && user.getId().equals(item.getUser().getId()))
+				.map(item -> new MyDataExportResponse.CategoryItem(
+					item.getId(),
+					item.getName(),
+					item.getType().name(),
+					item.getColor(),
+					item.getIcon(),
+					item.getCreatedAt()
+				))
+				.toList(),
+			accountWalletRepository.findByUser_IdOrderByCreatedAtDesc(user.getId()).stream()
+				.map(item -> new MyDataExportResponse.AccountItem(
+					item.getId(),
+					item.getName(),
+					item.getType().name(),
+					item.getCurrency(),
+					item.getOpeningBalance(),
+					item.isDefault(),
+					item.getCreatedAt()
+				))
+				.toList(),
+			budgetPlanRepository.findByUser_IdOrderByYearDescMonthDescCategoryAsc(user.getId()).stream()
+				.limit(500)
+				.map(item -> new MyDataExportResponse.BudgetItem(
+					item.getId(),
+					item.getCategory(),
+					item.getYear(),
+					item.getMonth(),
+					item.getAmount(),
+					item.getCurrency(),
+					item.getAlertThresholdPercent(),
+					item.getCreatedAt()
+				))
+				.toList(),
+			savingsGoalRepository.findByUser_IdOrderByCreatedAtDesc(user.getId()).stream()
+				.map(item -> new MyDataExportResponse.SavingsGoalItem(
+					item.getId(),
+					item.getName(),
+					item.getTargetAmount(),
+					item.getCurrentAmount(),
+					item.getCurrency(),
+					item.getTargetDate(),
+					item.getStatus().name(),
+					item.getCreatedAt()
+				))
+				.toList(),
+			recurringTransactionRepository.findByUser_IdOrderByCreatedAtDesc(user.getId()).stream()
+				.map(item -> new MyDataExportResponse.RecurringItem(
+					item.getId(),
+					item.getType().name(),
+					item.getAmount(),
+					item.getCurrency(),
+					item.getCategory(),
+					item.getDescription(),
+					item.getFrequency().name(),
+					item.getNextRunDate(),
+					item.isActive(),
+					item.getCreatedAt()
+				))
+				.toList(),
+			reportScheduleRepository.findByUser_IdOrderByCreatedAtDesc(user.getId()).stream()
+				.map(item -> new MyDataExportResponse.ReportScheduleItem(
+					item.getId(),
+					item.getTemplateKey(),
+					item.getFrequency().name(),
+					item.getTimezone(),
+					item.getEmailTo(),
+					item.isActive(),
+					item.getCreatedAt()
+				))
+				.toList()
+		);
+	}
+
+	@Transactional
+	public String deleteMyAccount(Authentication authentication) {
+		AppUser user = resolveAuthenticatedUser(authentication);
+		if (user.getDeletedAt() != null) {
+			return "Account already deleted";
+		}
+		String previousEmail = user.getEmail();
+		Instant now = Instant.now();
+		user.setDeletedAt(now);
+		user.setEmail("deleted+" + user.getId() + "@finvista.local");
+		user.setFullName("Deleted User");
+		user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+		user.setReferralCode(null);
+		user.setReferredByUser(null);
+		user.setReferralRewardCredits(0);
+		user.setReferralRewardGranted(false);
+		appUserRepository.save(user);
+
+		revokeAllUserSessions(user.getId());
+		invalidateActiveResetTokens(user.getId());
+		auditService.log(
+			user.getId(),
+			previousEmail,
+			"ACCOUNT_DELETED_SELF",
+			"USER",
+			user.getId().toString(),
+			AuditStatus.SUCCESS,
+			"User requested account deletion",
+			Map.of()
+		);
+		return "Account deleted successfully";
+	}
+
 	@Transactional
 	public void revokeRefreshToken(String refreshToken) {
 		if (refreshToken == null || refreshToken.isBlank()) {
@@ -183,7 +337,7 @@ public class AuthService {
 
 	public String requestPasswordReset(PasswordResetRequest request) {
 		String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
-		AppUser user = appUserRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
+		AppUser user = appUserRepository.findByEmailIgnoreCaseAndDeletedAtIsNull(normalizedEmail).orElse(null);
 		if (user == null) {
 			return "If the email exists, a password reset link has been sent.";
 		}
@@ -251,8 +405,12 @@ public class AuthService {
 		if (authentication == null || !(authentication.getPrincipal() instanceof UserPrincipal principal)) {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated");
 		}
-		return appUserRepository.findById(principal.id())
+		AppUser user = appUserRepository.findById(principal.id())
 			.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated"));
+		if (user.getDeletedAt() != null) {
+			throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated");
+		}
+		return user;
 	}
 
 	private AuthSession issueSession(AppUser user) {

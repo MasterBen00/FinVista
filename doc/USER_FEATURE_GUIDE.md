@@ -296,3 +296,41 @@ How users use it:
 
 - Open reports page on Pro plan.
 - View yearly freelance income, monthly average, and estimated reserve amount.
+
+## 22) Privacy Controls
+
+What this feature is:
+
+- User self-service controls for data rights.
+
+How users use it:
+
+- Open `Profile`.
+- Click `Export my data` to download a JSON snapshot.
+- Click `Delete account` and confirm to close the account permanently.
+
+## 23) Legal and Support Pages
+
+What this feature is:
+
+- Public pages that improve trust and reduce user confusion.
+
+How users use it:
+
+- Open `Privacy` to understand data handling.
+- Open `Terms` to review product usage conditions.
+- Open `Support` to submit and track support tickets directly in-app.
+
+## 24) In-App Support Tickets
+
+What this feature is:
+
+- A full feedback/helpdesk flow inside FinVista without leaving the app.
+
+How users use it:
+
+- Open `Support`.
+- Fill subject, category, priority, and message.
+- Submit ticket.
+- Track status changes (`OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`) in the same page.
+- Read admin reply notes when support team updates ticket.

@@ -60,6 +60,15 @@ Standard error format (`application/problem+json`):
 - `GET /actuator/health`
   - returns service health
 
+- `GET /actuator/info`
+  - public metadata endpoint
+
+- `GET /actuator/prometheus`
+  - public Prometheus metrics endpoint
+
+- `GET /actuator/metrics`
+  - metric names and values endpoint
+
 Auth rate limit (IP + path bucket):
 
 - Applied on:
@@ -90,6 +99,13 @@ Auth rate limit (IP + path bucket):
     - `defaultCurrency`: 3 uppercase letters (`^[A-Z]{3}$`)
     - `language`: `en` or `bn`
   - returns updated `UserProfileResponse`
+
+- `GET /api/profile/export`
+  - returns JSON export of current user data snapshot
+
+- `DELETE /api/profile`
+  - soft-deletes current user account
+  - clears auth cookies and revokes active refresh sessions
 
 ### Onboarding
 
@@ -497,6 +513,19 @@ Auth rate limit (IP + path bucket):
   - sends manual email via configured provider with delivery tracking
   - returns `204`
 
+### Support Tickets
+
+- `POST /api/support/tickets`
+  - body:
+    - `subject` (required, max 140)
+    - `category` (required, max 40)
+    - `message` (required, 10..5000)
+    - `priority` (`LOW|MEDIUM|HIGH`)
+  - creates support/feedback ticket for current user
+
+- `GET /api/support/tickets`
+  - returns current user ticket list ordered by latest first
+
 ### Email Webhook
 
 - `POST /api/email/webhook/{provider}`
@@ -518,6 +547,10 @@ Auth rate limit (IP + path bucket):
   - requires authenticated user with `ADMIN` role
   - returns paged audit log feed
 
+- `GET /api/admin/audit-logs/export.csv`
+  - requires authenticated user with `ADMIN` role
+  - exports latest audit logs as CSV download
+
 - `GET /api/admin/email-deliveries?page=0&size=10`
   - requires authenticated user with `ADMIN` role
   - returns paged outbound email delivery records
@@ -525,6 +558,15 @@ Auth rate limit (IP + path bucket):
 - `GET /api/admin/runtime-config`
   - requires authenticated user with `ADMIN` role
   - returns runtime config snapshot (billing, mail, rate-limit settings)
+
+- `GET /api/admin/support-tickets?status=OPEN&page=0&size=20`
+  - requires authenticated user with `ADMIN` role
+  - returns paged support inbox for operations team
+
+- `PUT /api/admin/support-tickets/{id}`
+  - requires authenticated user with `ADMIN` role
+  - body: `{ status, adminNote? }`
+  - updates ticket lifecycle and response note
 
 - `GET /api/admin/plan-policy?email=user@example.com`
   - requires authenticated user with `ADMIN` role
@@ -561,6 +603,11 @@ Auth rate limit (IP + path bucket):
   - `app.security.jwt.refresh-token-days`
   - `app.security.jwt.secret`
   - `app.security.jwt.cookie-secure`
+  - response security headers via `SecurityConfig`:
+    - Content-Security-Policy
+    - frame deny
+    - strict referrer policy
+    - permissions policy
 
 - Billing:
   - `app.billing.provider`
@@ -609,6 +656,11 @@ Auth rate limit (IP + path bucket):
   - `app.ops.email-delivery-retention-days`
   - `app.ops.password-reset-retention-days`
   - `app.ops.backup-policy`
+
+- Monitoring:
+  - `management.endpoints.web.exposure.include`
+  - `management.endpoint.health.show-details`
+  - `management.metrics.tags.application`
 
 - Currency:
   - `app.currency.enabled`

@@ -23,6 +23,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -45,6 +46,22 @@ public class SecurityConfig {
 				.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
 				.ignoringRequestMatchers("/api/billing/webhook/**", "/api/email/webhook/**")
 			)
+			.headers(headers -> headers
+				.contentSecurityPolicy(csp -> csp.policyDirectives(
+					"default-src 'self'; " +
+						"script-src 'self'; " +
+						"style-src 'self' 'unsafe-inline'; " +
+						"img-src 'self' data: https:; " +
+						"font-src 'self' data:; " +
+						"connect-src 'self' https:; " +
+						"frame-ancestors 'none'; " +
+						"base-uri 'self'; " +
+						"form-action 'self'"
+				))
+				.frameOptions(frame -> frame.deny())
+				.referrerPolicy(policy -> policy.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+				.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", "geolocation=(), microphone=(), camera=(), payment=()"))
+			)
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers(
@@ -60,6 +77,8 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/billing/pricing").permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+				.requestMatchers(HttpMethod.GET, "/actuator/info").permitAll()
+				.requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
 				.requestMatchers("/api/admin/**").hasRole("ADMIN")
 				.anyRequest().authenticated()
 			)

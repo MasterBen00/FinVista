@@ -152,6 +152,9 @@ const commandItems = computed(() => {
     ...primaryNav,
     ...moreNav.value,
     { label: 'Pricing', to: '/pricing' },
+    { label: 'Support', to: '/support' },
+    { label: 'Privacy', to: '/privacy' },
+    { label: 'Terms', to: '/terms' },
     ...(authStore.user?.role === 'ADMIN' ? [{ label: 'Admin', to: '/admin' }] : [])
   ]
   const q = commandQuery.value.trim().toLowerCase()
@@ -269,6 +272,16 @@ const goCommand = async (to: string) => {
     <main class="mx-auto max-w-5xl px-4 py-6">
       <slot />
     </main>
+    <footer class="border-t border-slate-200 bg-white/70 px-4 py-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
+        <p>FinVista</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <NuxtLink to="/privacy" class="hover:underline">Privacy</NuxtLink>
+          <NuxtLink to="/terms" class="hover:underline">Terms</NuxtLink>
+          <NuxtLink to="/support" class="hover:underline">Support</NuxtLink>
+        </div>
+      </div>
+    </footer>
 
     <UModal v-model:open="commandOpen" title="Quick command">
       <template #body>

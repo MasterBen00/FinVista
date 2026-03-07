@@ -83,5 +83,12 @@ export const useAdminApi = () => {
   const getRuntimeConfig = () =>
     apiFetch<AdminRuntimeConfig>('/api/admin/runtime-config')
 
-  return { getOverview, getUsers, getAuditLogs, getEmailDeliveries, getRuntimeConfig }
+  const exportAuditLogsCsv = async () => {
+    const data = await apiFetch<ArrayBuffer>('/api/admin/audit-logs/export.csv', {
+      responseType: 'arrayBuffer'
+    } as any)
+    return new Blob([data], { type: 'text/csv;charset=utf-8' })
+  }
+
+  return { getOverview, getUsers, getAuditLogs, getEmailDeliveries, getRuntimeConfig, exportAuditLogsCsv }
 }

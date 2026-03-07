@@ -7,6 +7,8 @@ import com.beniamin.finvista.admin.dto.AdminUserItemResponse;
 import com.beniamin.finvista.admin.dto.AuditLogItemResponse;
 import com.beniamin.finvista.admin.dto.EmailDeliveryItemResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -56,5 +58,13 @@ public class AdminController {
 	@GetMapping("/runtime-config")
 	public ResponseEntity<AdminRuntimeConfigResponse> runtimeConfig(Authentication authentication) {
 		return ResponseEntity.ok(adminService.runtimeConfig());
+	}
+
+	@GetMapping(value = "/audit-logs/export.csv", produces = "text/csv")
+	public ResponseEntity<byte[]> exportAuditLogsCsv(Authentication authentication) {
+		return ResponseEntity.ok()
+			.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=finvista-audit-logs.csv")
+			.contentType(new MediaType("text", "csv"))
+			.body(adminService.auditLogsCsv());
 	}
 }
